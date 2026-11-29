@@ -3,6 +3,14 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.18] - 2026-11-29
+
+### Corregido
+- «🚫 Ocultar» oculta el producto entero: también las variantes de nombre que aparezcan más adelante (en búsquedas, Avisos y Mi lista), no solo los nombres que tenía la tarjeta al ocultarla.
+- Si tu lista de tiendas no se puede leer en ese instante (antivirus, copia de seguridad), las tiendas no se consultan esa vez, pero ya no se apuntan como caídas ni cuentan en Ajustes.
+- Las tiendas que paró la parada automática de las v0.25.10-0.25.13 vuelven solas a activas, sin restos de aquello (las bloqueadas siguen bloqueadas).
+- El 🎯 de una variante fundida solo se busca entre las fusiones si alguna tiene objetivo: Avisos y Mi lista cargan más rápido.
+
 ## [0.25.17] - 2026-11-29
 
 ### Corregido

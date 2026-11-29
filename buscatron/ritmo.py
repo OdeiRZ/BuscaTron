@@ -15,6 +15,10 @@ def host(url):
     return h[4:] if h.startswith("www.") else h
 
 
+class SinLista(RuntimeError):
+    """La lista de tiendas no se pudo leer en ese instante: no se pide nada (por si estuviera bloqueada), y no es culpa de la tienda."""
+
+
 class Prohibida(ValueError):
     """Petición a una tienda que te ha bloqueado: no se hace ninguna hasta que la reactives."""
 
@@ -36,7 +40,7 @@ def _comprueba(h):
         try:
             lista = cfg.lee_json(cfg.RUTA) if marca is None or marca[1] is not None else []     # lee_json reintenta
         except OSError as e:             # si aun así falla, no se pide nada (y no es culpa de la tienda: no cuenta como caída)
-            raise RuntimeError(f"no se pudo leer la lista de tiendas ({e})") from None
+            raise SinLista(f"no se pudo leer la lista de tiendas ({e})") from None
         _bloqueadas[:] = [marca, frozenset(host("https://" + t["host"]) for t in lista if t.get("bloqueo"))]
     if h in _bloqueadas[1]:
         raise Prohibida("esa tienda te ha bloqueado: no se le hace ninguna petición hasta que la reactives")

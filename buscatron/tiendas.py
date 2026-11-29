@@ -104,6 +104,14 @@ def carga():
                 t["plantilla"] = CONOCIDAS["www.amazon.es"]
         guarda(lista)
         ajustes.guarda({"amazon_juguetes": True})
+    restos = [t for t in lista if any(k in t for k in ("parada", "no_lee", "fallos_auto", "fallos_desde"))]
+    for t in restos:                     # la parada automática de las v0.25.10-0.25.13 ya no existe: vuelven a como estaban
+        if t.pop("parada", None) and not t.get("bloqueo"):
+            t["activa"] = True
+        for k in ("no_lee", "fallos_auto", "fallos_desde"):
+            t.pop(k, None)
+    if restos:
+        guarda(lista)
     for t in lista:
         t.setdefault("tipo", "tienda")
         if not t.get("plantilla") and t["host"] in CONOCIDAS:

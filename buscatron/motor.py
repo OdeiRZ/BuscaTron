@@ -4,11 +4,12 @@ import re
 import threading
 import time
 
-from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, tiendas as cfg
+from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, ritmo, tiendas as cfg
 
 DESAFIO_SIN_RESOLVER = ("pide demostrar que eres humano (captcha): se abrió una ventana de Chrome, pero no se resolvió en 90 s. "
                         "Resuélvelo en esa ventana en la próxima búsqueda y la sesión quedará guardada")
 DESAFIO = "pide demostrar que eres humano (captcha). Para resolverlo tú, activa en Ajustes → Navegador la opción de abrir una ventana"
+NO_CONSULTADA = "no se ha consultado esta vez (no se pudo leer tu lista de tiendas); se consultará en la próxima búsqueda"
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
 MIN_HISTORIAL = 3
 PAUSA = 0.6                 # segundos entre dos peticiones seguidas a la misma tienda (para no parecer un ataque)
@@ -241,6 +242,8 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
         return _tienda_viva(t, consulta, nav, paginas, estados)
     except navegador.Desafio:
         return h, [], DESAFIO
+    except ritmo.SinLista:
+        return h, [], NO_CONSULTADA
     except Exception as e:
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
             marca_caida(h)
@@ -620,6 +623,8 @@ def fusiona_grupos(gs, consulta, tipos=None):
     RELLENO («Héroes Reunidos 2» no es «Héroes Reunidos»). tipos: {grupo: tipo}."""
     base = set(clave_producto(consulta).split()) if consulta else set()
     claves = {g: set(g[2:].split()) for g in set(gs) if g.startswith("c:")}
+    ocultos = {"c:" + k for k in ignorados()}
+    claves.update({o: set(o[2:].split()) for o in ocultos if o not in claves})   # lo que ocultaste: una variante nueva se junta con él
     claves.update({a: set(a[2:].split()) for g, a in _alias().items() if g in claves and a not in claves})
     tipos = tipos or {}
     clase = lambda g: tipos.get(g) if tipos.get(g) in ("accesorio", "lote") else "juego"     # una expansión también es el juego
@@ -671,6 +676,17 @@ def _alias():
                 _alias_cache.update({r["de"]: r["a"] for r in c.execute("SELECT de, a FROM alias_grupos")})
             _alias_leido[0] = bd.RUTA
         return dict(_alias_cache)
+
+
+def grupos_ocultos():
+    """Los productos que ocultaste («ya lo tengo / no me interesa»), como el grupo final al que van sus variantes."""
+    al = _alias()
+    return {_final("c:" + k, al) for k in ignorados()}
+
+
+def es_oculto(grupo, ocultos, al=None):
+    """¿Este grupo es (o se juntó con) un producto oculto?"""
+    return bool(ocultos) and grupo.startswith("c:") and _final(grupo, al if al is not None else _alias()) in ocultos
 
 
 def grupos(titulos, consulta, alguna=""):
@@ -739,8 +755,9 @@ def clave_objetivo(x, objs):
     if c in objs:
         return c
     al = _alias()
-    fin = _final(x.get("grupo") or c, al)
-    k = next((d for d in al if d in objs and _final(d, al) == fin), None)     # el 🎯 de una variante que se juntó con él
+    con_obj = objs.keys() & al.keys()
+    fin = _final(x.get("grupo") or c, al) if con_obj else None
+    k = next((d for d in con_obj if _final(d, al) == fin), None)     # el 🎯 de una variante que se juntó con él
     if k:
         return k
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
@@ -827,14 +844,15 @@ def historial_producto(grupo):
 
 
 def es_caida(err):
-    """True si la tienda no respondió (red, captcha, error HTTP…); «no tiene nada que coincida» es una respuesta."""
-    return bool(err) and not err.startswith(SIN_COINCIDENCIAS)
+    """True si la tienda no respondió (red, captcha, error HTTP…); «no tiene nada que coincida» es una respuesta, y
+    NO_CONSULTADA no es cosa de la tienda."""
+    return bool(err) and not err.startswith(SIN_COINCIDENCIAS) and err != NO_CONSULTADA
 
 
 def registra_estado(informe, consulta):
     ts = time.time()
     filas = [(h, ts, consulta, i.get("brutos", i.get("encontrados", 0)), i.get("error") or "") for h, i in informe.items()
-             if not i.get("manual") and h != "Búsqueda abierta"]
+             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") != NO_CONSULTADA]   # no cuenta como consulta suya
     with bd.conecta() as c:
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 
@@ -1033,6 +1051,9 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     junta = fusiona_grupos([x["grupo"] for x in res], consulta, {x["grupo"]: tipo_de(x["titulo"]) for x in res})
     for x in res:
         x["grupo"] = junta.get(x["grupo"], x["grupo"])
+    ocultas, al = grupos_ocultos(), _alias()
+    res = [x for x in res if not es_oculto(x["grupo"], ocultas, al)]       # una variante nueva de algo que ocultaste
+    for x in res:
         if not x["agotado"] and x.get("origen") != "segunda_mano":            # la segunda mano no marca el precio de mercado
             precios_grupo.setdefault(x["grupo"], {})
             precios_grupo[x["grupo"]].setdefault(x["tienda"], x["precio"])          # una vez por tienda

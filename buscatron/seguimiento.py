@@ -124,6 +124,8 @@ def avisos(limite=500):
         s = segs.get(sid) or {}
         for a, g in zip(avs, motor.grupos([a["titulo"] for a in avs], s.get("consulta") or "", opciones_de(s).get("alguna", "") if s else "")):
             a["_g"] = g["grupo"]
+    ocultas = motor.grupos_ocultos()
+    filas = [a for a in filas if not motor.es_oculto(a["_g"], ocultas)]       # un producto que ocultaste, con cualquier nombre
     for a in filas:
         g = a.pop("_g")
         a["grupo"] = f"{a['seg_id']}|{g}"
@@ -574,6 +576,11 @@ def mi_lista():
         if not filas:
             continue
         grupos = motor.grupos([x["titulo"] for x in filas], seg["consulta"], opc.get("alguna", ""))
+        ocultas = motor.grupos_ocultos()
+        filas, grupos = [x for x, g in zip(filas, grupos) if not motor.es_oculto(g["grupo"], ocultas)], \
+            [g for g in grupos if not motor.es_oculto(g["grupo"], ocultas)]
+        if not filas:
+            continue
         h = [x for x in hist_de[seg["id"]] if cumple(seg, x["titulo"], x["precio"], x["tienda"])]
         minimos, vistos = {}, {}
         for x, g in zip(h, motor.grupos([x["titulo"] for x in h], seg["consulta"], opc.get("alguna", ""))):
