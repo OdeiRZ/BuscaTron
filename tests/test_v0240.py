@@ -12,7 +12,8 @@ from buscatron import ajustes, bd, historico, programador, seguimiento
 class Rebajas(unittest.TestCase):
     def test_proxima(self):
         self.assertEqual(historico.proxima_campana(datetime.date(2027, 1, 3))["dias"], 4)
-        self.assertTrue(historico.proxima_campana(datetime.date(2026, 11, 25))["ya"])
+        c = historico.proxima_campana(datetime.date(2026, 11, 25))       # miércoles: el Black Friday es el viernes 27
+        self.assertEqual((c["nombre"], c["ya"], c["dias"]), ("Black Friday", False, 2))
         self.assertIsNone(historico.proxima_campana(datetime.date(2026, 3, 1)))
 
 
@@ -28,3 +29,14 @@ class Compra(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CampanaEnSuDia(unittest.TestCase):
+    def test_cyber_monday_es_el_lunes(self):
+        import datetime
+        from buscatron import historico
+        f = lambda s: historico.proxima_campana(datetime.date.fromisoformat(s))
+        self.assertEqual((f("2026-11-29")["nombre"], f("2026-11-29")["ya"], f("2026-11-29")["dias"]), ("Cyber Monday", False, 1))   # domingo
+        self.assertTrue(f("2026-11-30")["ya"])                                     # lunes
+        self.assertIsNone(f("2026-12-01"))                                          # martes: ya pasó
+        self.assertEqual((f("2026-11-28")["nombre"], f("2026-11-28")["ya"]), ("Cyber Monday", False))   # el sábado ya no es Black Friday

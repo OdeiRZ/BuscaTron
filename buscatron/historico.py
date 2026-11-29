@@ -295,10 +295,13 @@ def _campanas(anio):
 
 
 def proxima_campana(hoy=None, dias=7):
-    """La campaña de rebajas en marcha o la que empieza en los próximos `dias`: {nombre, desde, dias, ya}; None si no hay."""
+    """La campaña de rebajas en marcha o la que empieza en los próximos `dias`: {nombre, desde, dias, ya}; None si no hay.
+    Empieza el día de la campaña (el Cyber Monday, el lunes), no la ventana que se usa para comparar precios."""
     hoy = hoy or datetime.date.today()
     for anio in (hoy.year, hoy.year + 1):
-        for nombre, desde, hasta, _ in sorted(_campanas(anio), key=lambda c: c[1]):
+        for nombre, _, hasta, desde in sorted(_campanas(anio), key=lambda c: c[3]):
+            if nombre in ("Black Friday", "Cyber Monday"):
+                hasta = desde              # son de un día: «estás en Cyber Monday» solo el lunes
             if desde <= hoy <= hasta:
                 return {"nombre": nombre, "desde": desde.isoformat(), "dias": 0, "ya": True}
             if hoy < desde <= hoy + datetime.timedelta(days=dias):

@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.20] - 2026-11-29
+
+### Corregido
+- El aviso de rebajas decía «Estás en Cyber Monday» el domingo: contaba desde la ventana de precios que se usa para comparar, no desde el día de la campaña. Ahora cada campaña empieza en su día, y el Black Friday y el Cyber Monday, que son de un solo día, solo se anuncian como en marcha ese día.
+
 ## [0.25.19] - 2026-11-29
 
 ### Cambiado
