@@ -122,10 +122,9 @@ def avisos(limite=500):
         por_seg.setdefault(a["seg_id"], []).append(a)
     for sid, avs in por_seg.items():       # juntos: así se funden las variantes de nombre del mismo juego
         s = segs.get(sid) or {}
-        for a, g in zip(avs, motor.grupos([a["titulo"] for a in avs], s.get("consulta") or "", opciones_de(s).get("alguna", "") if s else "")):
-            a["_g"] = g["grupo"]
-    ocultas = motor.grupos_ocultos()
-    filas = [a for a in filas if not motor.es_oculto(a["_g"], ocultas)]       # un producto que ocultaste, con cualquier nombre
+        for a, g in zip(avs, motor.grupos([a["titulo"] for a in avs], s.get("consulta") or "", opciones_de(s).get("alguna", "") if s else "", vigilada=True)):
+            a["_g"], a["_o"] = g["grupo"], g["oculto"]
+    filas = [a for a in filas if not a.pop("_o")]       # un producto que ocultaste, con cualquier nombre
     for a in filas:
         g = a.pop("_g")
         a["grupo"] = f"{a['seg_id']}|{g}"
@@ -264,7 +263,7 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
                                          (seg["id"], (seg.get("ultima") or ts) - 60))]      # lo pegado trae una sola tienda
     stock = motor.stock_de_fichas([v["url"] for v in vistos])
     vistos = [v for v in vistos if not stock.get(v["url"], (None, None))[0]]
-    for v, g in zip(vistos, motor.grupos([v["titulo"] for v in vistos], seg["consulta"], opc.get("alguna", ""))):
+    for v, g in zip(vistos, motor.grupos([v["titulo"] for v in vistos], seg["consulta"], opc.get("alguna", ""), vigilada=True)):
         por_grupo.setdefault(g["grupo"], {}).setdefault(v["tienda"], v["precio"])
     medianas = {g: statistics.median(p.values()) for g, p in por_grupo.items() if g and len(p) >= 3}
     for x in res:
@@ -575,15 +574,13 @@ def mi_lista():
                  and not (x.get("agotado") and seg["sin_agotados"]) and not (x.get("preventa") and not opc.get("preventas"))]
         if not filas:
             continue
-        grupos = motor.grupos([x["titulo"] for x in filas], seg["consulta"], opc.get("alguna", ""))
-        ocultas = motor.grupos_ocultos()
-        filas, grupos = [x for x, g in zip(filas, grupos) if not motor.es_oculto(g["grupo"], ocultas)], \
-            [g for g in grupos if not motor.es_oculto(g["grupo"], ocultas)]
+        grupos = motor.grupos([x["titulo"] for x in filas], seg["consulta"], opc.get("alguna", ""), vigilada=True)
+        filas, grupos = [x for x, g in zip(filas, grupos) if not g["oculto"]], [g for g in grupos if not g["oculto"]]
         if not filas:
             continue
         h = [x for x in hist_de[seg["id"]] if cumple(seg, x["titulo"], x["precio"], x["tienda"])]
         minimos, vistos = {}, {}
-        for x, g in zip(h, motor.grupos([x["titulo"] for x in h], seg["consulta"], opc.get("alguna", ""))):
+        for x, g in zip(h, motor.grupos([x["titulo"] for x in h], seg["consulta"], opc.get("alguna", ""), vigilada=True)):
             minimos[g["grupo"]] = min(minimos.get(g["grupo"], x["precio"]), x["precio"])
             vistos.setdefault(g["grupo"], []).append(x["precio"])
         por = {}

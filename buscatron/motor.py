@@ -601,11 +601,18 @@ def clave_producto(titulo):
     return " ".join(sorted(palabras))
 
 
+def encaja_frase(n, f):
+    """¿El título normalizado n es el producto de la frase f? Basta con que tenga sus palabras importantes, en cualquier
+    orden: «Tiranía de Cráneo Rojo» es «La Tiranía de Cráneo Rojo» aunque la tienda no ponga el «la»."""
+    palabras = [w for w in f.split() if w not in RUIDO] or f.split()
+    return bool(palabras) and all(extract.encaja(n, w) for w in palabras)
+
+
 def grupo_de(titulo, frases=()):
     """Con el filtro «al menos una de estas», el producto es la frase que encaja (más fiable); si no, su clave."""
     n = extract.normaliza(titulo)
     for f in frases:
-        if extract.encaja(n, f) and tipo_de(titulo) not in ("accesorio", "lote"):     # sus fundas o un lote no son el juego
+        if encaja_frase(n, f) and tipo_de(titulo) not in ("accesorio", "lote"):     # sus fundas o un lote no son el juego
             return "f:" + f
     return "c:" + clave_producto(titulo)
 
@@ -689,17 +696,39 @@ def es_oculto(grupo, ocultos, al=None):
     return bool(ocultos) and grupo.startswith("c:") and _final(grupo, al if al is not None else _alias()) in ocultos
 
 
-def grupos(titulos, consulta, alguna=""):
-    """El producto (grupo) de cada título con las reglas de ahora: la página lo usa para reagrupar una búsqueda guardada
-    o lo pegado a mano sin repetir la búsqueda."""
+def frases_de_grupo(consulta, alguna="", vigilada=False):
+    """Las frases que hacen de producto. Con «al menos una de estas», cada frase que añada algo a la búsqueda. En una
+    vigilada sin ellas, la propia búsqueda: vigila un juego, así que todo lo que encaja con ella es ese juego, se llame
+    como se llame en cada tienda («Agentes de S.H.I.E.L.D.», «(PREVENTA) Agentes de SHIELD»…)."""
     frases = [f for f in (extract.normaliza(x).strip() for x in (alguna or "").split(",")) if f]
     palabras = set(extract.normaliza(consulta).split())
     frases = [f for f in frases if not set(f.split()) <= palabras]
-    out = [{"grupo": grupo_de(t, frases), "clave": clave_producto(t), "tipo": tipo_de(t)} for t in titulos]
-    junta = fusiona_grupos([o["grupo"] for o in out], consulta, {o["grupo"]: o["tipo"] for o in out})
-    for o in out:
-        o["grupo"] = junta.get(o["grupo"], o["grupo"])
+    if vigilada and not frases and extract.normaliza(consulta).strip():
+        frases = [" ".join(extract.normaliza(consulta).split())]
+    return frases
+
+
+def _agrupa(titulos, consulta, frases):
+    """[(grupo, oculto)] de cada título. Primero el producto por su nombre (con las fusiones de variantes), que es lo que
+    decide si lo ocultaste; después, si encaja con una frase (o con la búsqueda de una vigilada), el grupo es la frase."""
+    tipos = [tipo_de(t) for t in titulos]
+    cs = ["c:" + clave_producto(t) for t in titulos]
+    junta = fusiona_grupos(cs, consulta, dict(zip(cs, tipos)))
+    ocultas, al = grupos_ocultos(), _alias()
+    out = []
+    for t, c in zip(titulos, cs):
+        c = junta.get(c, c)
+        g = grupo_de(t, frases) if frases else c
+        out.append((c if g.startswith("c:") else g, es_oculto(c, ocultas, al)))
     return out
+
+
+def grupos(titulos, consulta, alguna="", vigilada=False):
+    """El producto (grupo) de cada título con las reglas de ahora: la página lo usa para reagrupar una búsqueda guardada
+    o lo pegado a mano sin repetir la búsqueda. «oculto»: es un producto que ocultaste (con cualquier nombre)."""
+    frases = frases_de_grupo(consulta, alguna, vigilada)
+    return [{"grupo": g, "clave": clave_producto(t), "tipo": tipo_de(t), "oculto": o}
+            for t, (g, o) in zip(titulos, _agrupa(titulos, consulta, frases))]
 
 
 def pvp_de(precios):
@@ -763,7 +792,7 @@ def clave_objetivo(x, objs):
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
         return None
     n = extract.normaliza(x["titulo"])
-    return next((k for k in objs if k.startswith("f:") and extract.encaja(n, k[2:])), None)
+    return next((k for k in objs if k.startswith("f:") and encaja_frase(n, k[2:])), None)
 
 
 def objetivo_para(x, objs):
@@ -774,7 +803,7 @@ def objetivo_para(x, objs):
     return objs[k]["precio"] if k else None
 
 
-VERSION_CLAVES = 7      # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
+VERSION_CLAVES = 8      # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
 
 
 def rellena_claves():
@@ -814,7 +843,7 @@ def historial_producto(grupo):
         if grupo.startswith("f:"):
             f = grupo[2:]
             titulos = [t for (t,) in c.execute("SELECT DISTINCT titulo FROM precios")
-                       if extract.encaja(extract.normaliza(t), f)]
+                       if encaja_frase(extract.normaliza(t), f)]
             filas = []
             for i in range(0, len(titulos), 500):
                 trozo = titulos[i:i + 500]
@@ -1042,17 +1071,13 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     # producto (grupo) y PVP aproximado, con todas las tiendas; después, el filtro de precio
     # Una frase que no añade nada a la búsqueda («Vantage» buscando «Vantage») no distingue productos: juntaría en una sola
     # tarjeta todo lo que la contenga (el juego, un reloj Polar Vantage, un coche Aston Martin Vantage…).
-    palabras_consulta = set(extract.normaliza(consulta).split())
-    frases_grupo = [f for f in frases if not set(f.split()) <= palabras_consulta]
+    frases_grupo = frases_de_grupo(consulta, alguna, vigilada=seg_id is not None)
     precios_grupo = {}
     for x in res:
-        x["grupo"] = grupo_de(x["titulo"], frases_grupo)
         x["clave"] = clave_producto(x["titulo"])
-    junta = fusiona_grupos([x["grupo"] for x in res], consulta, {x["grupo"]: tipo_de(x["titulo"]) for x in res})
-    for x in res:
-        x["grupo"] = junta.get(x["grupo"], x["grupo"])
-    ocultas, al = grupos_ocultos(), _alias()
-    res = [x for x in res if not es_oculto(x["grupo"], ocultas, al)]       # una variante nueva de algo que ocultaste
+    for x, (g, oculto) in zip(res, _agrupa([x["titulo"] for x in res], consulta, frases_grupo)):
+        x["grupo"], x["_oculto"] = g, oculto
+    res = [x for x in res if not x.pop("_oculto")]       # una variante nueva de algo que ocultaste
     for x in res:
         if not x["agotado"] and x.get("origen") != "segunda_mano":            # la segunda mano no marca el precio de mercado
             precios_grupo.setdefault(x["grupo"], {})

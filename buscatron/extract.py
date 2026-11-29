@@ -68,9 +68,14 @@ SIGUIENTE_TEXTO = {"siguiente", "next", ">", "»", "›", "pagina siguiente", "s
 SIGUIENTE_NORM = {n for n in (normaliza_simple(t) for t in SIGUIENTE_TEXTO) if n}
 
 
+SIGLAS = re.compile(r"(?<![a-z0-9])(?:[a-z]\.){2,}[a-z]?(?![a-z0-9])")      # «s.h.i.e.l.d.», «a.i.m.»
+
+
 def normaliza(texto):
     t = unicodedata.normalize("NFKD", texto.lower())
-    return re.sub(r"[^a-z0-9 ]+", " ", "".join(c for c in t if not unicodedata.combining(c)))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = SIGLAS.sub(lambda m: m.group(0).replace(".", ""), t)       # unas siglas con puntos son una palabra: «shield»
+    return re.sub(r"[^a-z0-9 ]+", " ", t)
 
 
 def encaja(n, w):

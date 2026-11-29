@@ -3,6 +3,13 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.21] - 2026-11-29
+
+### Corregido
+- En una vigilada de un juego, todo lo que encaja con su búsqueda va a un solo grupo, se llame como se llame en cada tienda («Agentes de S.H.I.E.L.D. (Castellano)», «(03-26-2027 PREVENTA) Agentes de S.H.I.E.L.D.», «… – Expansión de Campaña»). Basta con las palabras importantes de la búsqueda, en cualquier orden. Las fundas y los lotes siguen aparte, y las vigiladas de campañas siguen agrupando por frases.
+- «S.H.I.E.L.D.» (siglas con puntos) se lee como «shield», igual que escrito sin puntos.
+- «Ocultar» sigue ocultando un producto aunque en la vigilada vaya en el grupo de la búsqueda.
+
 ## [0.25.20] - 2026-11-29
 
 ### Corregido
