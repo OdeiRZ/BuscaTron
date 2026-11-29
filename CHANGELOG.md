@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.17] - 2026-11-29
+
+### Corregido
+- Al volver a la pestaña de Avisos ya no se cargan dos veces.
+
 ## [0.25.16] - 2026-11-29
 
 ### Corregido

@@ -852,7 +852,7 @@ async function sigueProgreso(){
       <div class="prog-det">${esc(t.fase)}${cuanto?' · '+cuanto:''} · lleva ${durTxt(t.lleva)}${queda}</div>
       <div class="prog-barra ${pct==null?'ind':''}"><i style="${pct!=null?`width:${Math.max(3,pct)}%`:''}"></i></div></div>`;}).join('');
   progTimer=setTimeout(sigueProgreso,l.length?1500:4000);}      // sin nada en marcha también se mira: revisiones automáticas, búsquedas desde el móvil
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){sigueProgreso();if(tabActual==='avisos')cargaAvisos();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sigueProgreso();if(tabActual==='avisos'&&!progHabia)cargaAvisos();}});
 async function sigueBusqueda(tid,body){
   sigueProgreso();
   buscando=tid;estadoBoton(true);let fallos=0;
