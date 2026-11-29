@@ -3,6 +3,12 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.16] - 2026-11-29
+
+### Corregido
+- La espera por captcha de la v0.25.15 impedía abrir la ventana de Chrome para resolverlo, sumaba hacia el bloqueo automático y escondía el motivo en Ajustes: se deshace. En los últimos 30 días solo pidieron captcha tiendas que ya están bloqueadas.
+- Tarjetas fundidas: el 🎯 y el historial 📈 siguen las fusiones en cadena por completo, también pedidos desde un grupo intermedio. En Mi lista vale el 🎯 de cualquier oferta de la tarjeta, prefiriendo el de un producto al de una campaña.
+
 ## [0.25.15] - 2026-11-28
 
 ### Cambiado (revisión max)

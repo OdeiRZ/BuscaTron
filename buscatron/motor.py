@@ -240,7 +240,6 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     try:
         return _tienda_viva(t, consulta, nav, paginas, estados)
     except navegador.Desafio:
-        marca_caida(h)                 # sin insistir: como una tienda caída, se vuelve a probar cada vez más tarde
         return h, [], DESAFIO
     except Exception as e:
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
@@ -639,13 +638,22 @@ def fusiona_grupos(gs, consulta, tipos=None):
         while out[g] in out and out[g] not in vistos:
             vistos.add(out[g])
             out[g] = out[out[g]]
-    nuevos = {g: a for g, a in out.items() if conocidos.get(g) != a} if base else {}      # ya resueltas; sin búsqueda no se aprende
+    nuevos = {g: a for g, a in out.items() if g != a and conocidos.get(g) != a} if base else {}      # ya resueltas; sin búsqueda no se aprende
     if nuevos:
         with bd.conecta() as c:
             c.executemany("INSERT OR REPLACE INTO alias_grupos(de, a, ts) VALUES(?,?,?)", [(g, a, time.time()) for g, a in nuevos.items()])
         with _alias_cerrojo:
             _alias_cache.update(nuevos)
     return out
+
+
+def _final(g, al):
+    """A qué grupo acaba yendo `g` siguiendo las fusiones guardadas (las antiguas pueden ir en cadena)."""
+    vistos = set()
+    while g in al and g not in vistos:
+        vistos.add(g)
+        g = al[g]
+    return g
 
 
 _alias_cache = {}
@@ -730,8 +738,9 @@ def clave_objetivo(x, objs):
     c = "c:" + (x.get("clave") or clave_producto(x["titulo"]))
     if c in objs:
         return c
-    grupo = x.get("grupo") or c
-    k = next((d for d, a in _alias().items() if d in objs and (a == grupo or a == c)), None)     # el 🎯 de una variante que se juntó con él
+    al = _alias()
+    fin = _final(x.get("grupo") or c, al)
+    k = next((d for d in al if d in objs and _final(d, al) == fin), None)     # el 🎯 de una variante que se juntó con él
     if k:
         return k
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
@@ -759,7 +768,6 @@ def rellena_claves():
     if hecha < VERSION_CLAVES:           # las fusiones se hicieron con las claves de antes: se vuelven a aprender
         with _alias_cerrojo, bd.conecta() as c:
             c.execute("DELETE FROM alias_grupos")
-            _alias_cache.clear()
             _alias_leido[0] = None
     with bd.conecta() as c:
         sql = "SELECT DISTINCT titulo FROM precios" + ("" if hecha < VERSION_CLAVES else " WHERE clave IS NULL")
@@ -798,14 +806,8 @@ def historial_producto(grupo):
         else:
             g = grupo if grupo.startswith("c:") else "c:" + grupo
             al = _alias()
-
-            def fin(a):                  # a dónde acaba una fusión (las antiguas pueden ir en cadena)
-                vistos = set()
-                while a in al and a not in vistos:
-                    vistos.add(a)
-                    a = al[a]
-                return a
-            claves = [g[2:]] + [d[2:] for d, a in al.items() if fin(a) == g]       # y las variantes que se juntaron con él
+            fin = _final(g, al)
+            claves = list(dict.fromkeys([g[2:], fin[2:]] + [d[2:] for d in al if _final(d, al) == fin]))   # toda la familia de la fusión
             filas = [dict(r) for r in c.execute("SELECT ts, precio, titulo, tienda, url FROM precios WHERE agotado=0 AND preventa=0 AND clave IN (%s)"
                                                 % ",".join("?" * len(claves)), claves)]
     puntos = {}
