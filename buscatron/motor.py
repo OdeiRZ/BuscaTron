@@ -898,7 +898,7 @@ def historial_de(url):
 
 
 VECES_SIN = 4          # consultas seguidas sin el juego para saltarse esa tienda en las revisiones
-VUELVE_A_MIRAR = 7     # días: entonces se vuelve a consultar una vez, por si lo han traído
+VUELVE_A_MIRAR = 3     # días: entonces se vuelve a consultar una vez, por si lo han traído
 
 
 def tiendas_sin(consulta, ahora=None):

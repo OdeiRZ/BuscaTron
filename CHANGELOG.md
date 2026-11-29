@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.19] - 2026-11-29
+
+### Cambiado
+- Las revisiones vuelven a consultar cada 3 días (antes cada 7) las tiendas que se saltan por no tener ese juego: si lo traen, te enteras antes.
+
 ## [0.25.18] - 2026-11-29
 
 ### Corregido
