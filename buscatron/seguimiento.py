@@ -114,7 +114,7 @@ def avisos(limite=500):
     juntar en la página las variantes de nombre del mismo juego (Civil War en cinco tiendas, cinco títulos distintos)."""
     with bd.conecta() as c:
         filas = [dict(r) for r in c.execute("SELECT * FROM avisos WHERE oculto=0 ORDER BY ts DESC LIMIT ?", (limite,))]
-        segs = {r["id"]: dict(r) for r in c.execute("SELECT id, consulta, opciones FROM seguimientos")}
+        segs = {r["id"]: dict(r) for r in c.execute("SELECT id, nombre, consulta, opciones FROM seguimientos")}
     tiendas_ = {t["host"]: t for t in motor.cfg.carga()}
     objs = motor.objetivos()
     por_seg = {}
@@ -128,6 +128,7 @@ def avisos(limite=500):
     for a in filas:
         g = a.pop("_g")
         a["grupo"] = f"{a['seg_id']}|{g}"
+        a["nombre_grupo"] = nombre_de_grupo(segs.get(a["seg_id"]), g)
         k = motor.clave_objetivo({"grupo": g, "titulo": a["titulo"]}, objs)
         a["objetivo_producto"], a["objetivo_clave"] = (objs[k]["precio"], k) if k else (None, g)
         a["envio"] = motor.envio_de(tiendas_.get(a["tienda"], {}), a["precio"])      # None: no se sabe
@@ -540,6 +541,13 @@ def _desde(c, seg):
     return (seg["ultima"] or 0) - 60
 
 
+def nombre_de_grupo(seg, grupo):
+    """El nombre de la vigilada si el grupo es su propia búsqueda (todas las variantes de ese juego juntas); si no, None."""
+    if not seg or not grupo.startswith("f:"):
+        return None
+    return seg.get("nombre") or seg.get("consulta") if grupo[2:] == " ".join(motor.extract.normaliza(seg.get("consulta") or "").split()) else None
+
+
 def _descartada(tienda):
     """Una web que la búsqueda abierta ya no admite (p. ej. un comparador): lo guardado de antes no cuenta como oferta."""
     from . import abierta
@@ -604,7 +612,7 @@ def mi_lista():
             k = next((k for k in ks if not k.startswith("f:")), ks[0] if ks else None)
             obj = objs[k]["precio"] if k else None
             out.append({"seg_id": seg["id"], "vigilada": seg["nombre"], "activa": bool(seg["activo"]), "grupo": grupo,
-                        "titulos": [x["titulo"] for x in o], "mejor": o[0], "ofertas": len(o),
+                        "titulos": [x["titulo"] for x in o], "mejor": o[0], "ofertas": len(o), "nombre_grupo": nombre_de_grupo(seg, grupo),
                         "tiendas": len({x["tienda"] for x in o}), "minimo": min(minimos.get(grupo, o[0]["precio"]), o[0]["precio"]),
                         "mediana": statistics.median(vistos[grupo]) if len(vistos.get(grupo, [])) >= 5 else None,
                         "objetivo": obj if obj is not None else objetivo_de(seg), "objetivo_propio": obj is not None, "objetivo_clave": k or grupo,

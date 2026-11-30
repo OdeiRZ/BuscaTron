@@ -1245,7 +1245,7 @@ let miLista=[],marcados=new Set();
 async function mejorCompra(){const r=await api('compra',{grupos:[...marcados]});
   if(!Array.isArray(r)||!r.length){$('ml-compra').innerHTML='<p class="mut">No hay ofertas para esos juegos.</p>';return;}
   const faltan=[...marcados].filter(k=>!r[0].pedidos.some(o=>o.juegos.some(j=>j.grupo===k)));
-  const nom=g=>{const p=miLista.find(x=>x.grupo===g);return p?tituloProducto(p.titulos.map(t=>({titulo:t}))):g;};
+  const nom=g=>{const p=miLista.find(x=>x.grupo===g);return p?p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))):g;};
   $('ml-compra').innerHTML=(faltan.length?`<p class="err">Sin contar, porque ahora no tienen oferta con stock: ${faltan.map(k=>esc(nom(k))).join(', ')}</p>`:'')+r.slice(0,3).map((pl,i)=>`<div class="plan ${i?'':'mejor'}"><h4>${i?'Alternativa':'✅ Lo más barato'}: ${euro(pl.total)} <span class="mut" style="font-weight:600">(envío ${pl.envio>0?euro(pl.envio):'gratis'}${pl.desconocido.length?', en parte estimado':''})</span></h4>
     ${pl.pedidos.map(o=>`<div class="ped"><b>${esc(nombreT(o.tienda))}</b> · ${o.juegos.length} juego${o.juegos.length>1?'s':''} · ${euro(o.subtotal)} + ${o.envio>0?euro(o.envio)+' envío':'envío gratis'}${pl.desconocido.includes(o.tienda)?' <span class="mut">(envío estimado: pon el suyo en Ajustes)</span>':''}
       ${o.juegos.map(j=>`<a href="${esc(j.url)}" target="_blank" rel="noopener">· ${esc(nom(j.grupo))} — ${euro(j.precio)} ↗</a>`).join('')}</div>`).join('')}</div>`).join('');}
@@ -1261,7 +1261,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
   $('ml-n').textContent=l.length||'';
   if(!l.length){$('ml').innerHTML='<p class="mut">Cuando tus vigiladas se revisen, aquí verás cada juego con su mejor precio.</p>';return;}
   let vig=null;
-  $('ml').innerHTML=l.map((p,i)=>{const nombre=tituloProducto(p.titulos.map(t=>({titulo:t}))),m=p.mejor,tot=p.con_envio&&m.envio!=null?m.total:m.precio;
+  $('ml').innerHTML=l.map((p,i)=>{const nombre=p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))),m=p.mejor,tot=p.con_envio&&m.envio!=null?m.total:m.precio;
     const falta=p.objetivo!=null?tot-p.objetivo:null;
     const cab=p.vigilada!==vig?`<div class="ml-vig">${esc(p.vigilada)}${p.activa?'':' · en pausa'}</div>`:'';vig=p.vigilada;
     return cab+`<div class="ml-fila"><input type="checkbox" data-mlc="${esc(p.grupo)}" ${marcados.has(p.grupo)?'checked':''} aria-label="Marcar para la compra conjunta"><div class="ml-info"><b>${esc(nombre)}</b><div class="ml-sub">
@@ -1273,7 +1273,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
   $('ml').querySelectorAll('[data-mlc]').forEach(b=>b.onchange=()=>{b.checked?marcados.add(b.dataset.mlc):marcados.delete(b.dataset.mlc);
     $('ml-compra-b').style.display=marcados.size>1?'':'none';$('ml-compra').innerHTML='';});
   $('ml-compra-b').style.display=marcados.size>1?'':'none';$('ml-compra-ir').onclick=mejorCompra;
-  $('ml').querySelectorAll('[data-mlh]').forEach(b=>b.onclick=()=>{const p=miLista[+b.dataset.mlh];abreHist(p.mejor.url,tituloProducto(p.titulos.map(t=>({titulo:t}))),p.mejor.tienda,p.grupo);});
+  $('ml').querySelectorAll('[data-mlh]').forEach(b=>b.onclick=()=>{const p=miLista[+b.dataset.mlh];abreHist(p.mejor.url,p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))),p.mejor.tienda,p.grupo);});
   $('ml').querySelectorAll('[data-mlo]').forEach(b=>b.onclick=async()=>{const p=miLista[+b.dataset.mlo];
     await pideObjetivo([{grupo:p.objetivo_clave,titulo:p.mejor.titulo,deVigilada:true,precio:p.mejor.precio,objetivo_producto:p.objetivo_propio?p.objetivo:null}]);cargaMiLista();});}
 async function cargaSeg(){cargaMiLista();cargaRebajas();if(!$('s-id').value)pintaSin();const [l,h]=await Promise.all([api('seguimientos'),api('historico_vigiladas').catch(()=>({}))]);
@@ -1421,7 +1421,7 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
   const porGrupo=new Map();
   for(const a of ultimoPorEnlace.values()){const k=a.grupo||('id'+a.id);if(!porGrupo.has(k))porGrupo.set(k,[]);porGrupo.get(k).push(a);}
   const grupos=[...porGrupo.values()].map(v=>{const it=v.sort((a,b)=>a.precio-b.precio);
-    const nombre=tituloProducto(it);
+    const nombre=it[0].nombre_grupo||tituloProducto(it);     // agrupada por su vigilada: el nombre de la vigilada
     return {...it[0],clave:it[0].grupo||('id'+it[0].id),titulo:nombre,nombre,tituloTienda:it[0].titulo,items:it,ids:it.map(x=>x.id),propioNuevo:it[0].id>vistosAntes,nuevo:it.some(x=>x.id>vistosAntes),
             tsOferta:it[0].ts,ts:Math.max(...it.map(x=>x.ts)),tiendas:new Set(it.slice(1).map(x=>x.tienda)).size};});
   const ord=ordenaAvisos(grupos,ordenAv),l=[...ord.filter(g=>g.nuevo),...ord.filter(g=>!g.nuevo)];   // los nuevos, primero

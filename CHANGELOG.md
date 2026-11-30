@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.26] - 2026-11-30
+
+### Cambiado
+- Las tarjetas que juntan todas las ofertas de una vigilada (Avisos y Mi lista) llevan el nombre de la vigilada («Agentes de S.H.I.E.L.D.», «Eternal Decks»), no el título que pone una tienda.
+
 ## [0.25.25] - 2026-11-30
 
 ### Corregido (revisión de código)
