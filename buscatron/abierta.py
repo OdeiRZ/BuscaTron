@@ -17,7 +17,8 @@ from . import ajustes, extract, fetch
 # Webs que nunca son una tienda (redes, enciclopedias, reseñas, buscadores…).
 DESCARTADAS = {"youtube.com", "facebook.com", "instagram.com", "pinterest.com", "pinterest.es", "reddit.com", "twitter.com", "x.com",
                "tiktok.com", "wikipedia.org", "fandom.com", "boardgamegeek.com", "google.com", "google.es", "bing.com", "microsoft.com",
-               "duckduckgo.com", "yahoo.com", "linkedin.com", "tripadvisor.es", "trustpilot.com", "twitch.tv", "wikia.com", "ludonauta.es"}
+               "duckduckgo.com", "yahoo.com", "linkedin.com", "tripadvisor.es", "trustpilot.com", "twitch.tv", "wikia.com", "ludonauta.es",
+               "ludometro.com"}   # comparadores de precios: no venden, su «precio» no es una oferta con stock
 # Ya se ofrecen como «solo enlace»: bloquean cualquier acceso automático.
 BLOQUEADAS = {"amazon.es", "amazon.com", "ebay.es", "ebay.com", "wallapop.com", "idealo.es", "milanuncios.com", "vinted.es", "pccomponentes.com",
               "bixoto.com", "ferreteriaibermadrid.es"}    # estas dos, nunca de forma automática (aunque las quites de tu lista)
@@ -165,7 +166,8 @@ def _lee_pagina(url, consulta):
             d = None                            # una dirección rara (javascript:…) no se enlaza nunca
         if d and d["moneda"] in ("EUR", "€", "") and all(extract.encaja(extract.normaliza(d["titulo"] + " " + url), w) for w in palabras):
             items = [{"titulo": d["titulo"] or extract.titulo_desde_url(url), "url": d["url"] or url, "precio": d["precio"],
-                      "agotado": bool(d["agotado"]), "preventa": bool(d["preventa"]), "estado": ""}]
+                      "agotado": bool(d["agotado"]), "preventa": bool(d["preventa"]), "estado": "",
+                      "stock_desconocido": d["agotado"] is None}]   # la página no dice si queda: no es «hay stock»
     for x in items:
         x["tienda"] = _dominio(url)
     return st, items

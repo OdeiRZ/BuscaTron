@@ -247,6 +247,9 @@ def _vale(seg, opc, modo, x):
     quieres) o no está en el idioma que pides. Una sola regla para avisos, pegados, límites de Amazon y resúmenes."""
     if (x.get("agotado") and seg["sin_agotados"]) or (x.get("preventa") and not opc.get("preventas")):
         return False
+    # Web de la búsqueda abierta cuya ficha no dice si hay stock: sin confirmar no se avisa (si no quieres agotados)
+    if x.get("origen") == "web" and x.get("stock_desconocido") and seg["sin_agotados"]:
+        return False
     return modo == "todos" or motor.permite(x.get("idioma", "?"), x.get("idioma_seguro", False), modo)
 
 

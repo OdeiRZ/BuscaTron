@@ -3,6 +3,12 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.22] - 2026-11-30
+
+### Corregido
+- La búsqueda abierta ya no trata Ludómetro (comparador de precios) como una tienda: dio un aviso de «Motivos Siniestros» a 38,65 € sin stock real.
+- Una web de la búsqueda abierta cuya ficha no dice si queda stock ya no cuenta como «hay stock»: en las vigiladas sin agotados no avisa.
+
 ## [0.25.21] - 2026-11-29
 
 ### Corregido
