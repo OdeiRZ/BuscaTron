@@ -540,6 +540,12 @@ def _desde(c, seg):
     return (seg["ultima"] or 0) - 60
 
 
+def _descartada(tienda):
+    """Una web que la búsqueda abierta ya no admite (p. ej. un comparador): lo guardado de antes no cuenta como oferta."""
+    from . import abierta
+    return abierta._dominio("https://" + (tienda or "")) in abierta.DESCARTADAS
+
+
 def mi_lista():
     """Una línea por juego de cada vigilada: su mejor oferta ahora (con envío si se sabe), en cuántas tiendas está, lo más
     barato que se le ha visto y tu objetivo. Sale de la última revisión de cada vigilada y de lo pegado vigente: no
@@ -566,8 +572,7 @@ def mi_lista():
         pegado = [{**x, "tienda": h} for h in manuales if opc.get("segunda_mano") or tiendas_[h].get("tipo") != "segunda_mano"
                   for x in importar.vigentes(h, seg["consulta"])]
         pegado = [x for x in pegado if modo == "todos" or motor.permite(*motor.idioma_de(x["titulo"]), modo)]
-        from . import abierta
-        vivas = [x for x in filas_de[seg["id"]] if abierta._dominio("https://" + x["tienda"]) not in abierta.DESCARTADAS]   # p. ej. comparadores
+        vivas = [x for x in filas_de[seg["id"]] if not _descartada(x["tienda"])]   # p. ej. comparadores
         stock, idi = motor.stock_de_fichas([x["url"] for x in vivas]), motor.idiomas_de_fichas([x["url"] for x in vivas])
         for x in vivas:                  # lo que dijo su ficha manda sobre el listado
             ago, pre = stock.get(x["url"], (None, None))
@@ -582,7 +587,7 @@ def mi_lista():
         filas, grupos = [x for x, g in zip(filas, grupos) if not g["oculto"]], [g for g in grupos if not g["oculto"]]
         if not filas:
             continue
-        h = [x for x in hist_de[seg["id"]] if cumple(seg, x["titulo"], x["precio"], x["tienda"])]
+        h = [x for x in hist_de[seg["id"]] if not _descartada(x["tienda"]) and cumple(seg, x["titulo"], x["precio"], x["tienda"])]
         minimos, vistos = {}, {}
         for x, g in zip(h, motor.grupos([x["titulo"] for x in h], seg["consulta"], opc.get("alguna", ""), vigilada=True)):
             minimos[g["grupo"]] = min(minimos.get(g["grupo"], x["precio"]), x["precio"])

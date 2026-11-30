@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.24] - 2026-11-30
+
+### Corregido
+- El «mínimo visto» y el precio habitual de Mi lista ya no cuentan esas webs descartadas (Motivos Siniestros salía con un mínimo de Ludómetro).
+
 ## [0.25.23] - 2026-11-30
 
 ### Corregido
