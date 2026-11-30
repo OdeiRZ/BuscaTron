@@ -95,7 +95,7 @@ class VigiladasEscalonadas(unittest.TestCase):
         segs = [{"id": 1, "ultima": 500}, {"id": 2, "ultima": 100}, {"id": 3, "ultima": 300}]
         self.ps = [mock.patch.object(programador.seguimiento, "pendientes", lambda ahora=None: [s["id"] for s in segs if s["id"] not in self.revisadas]),
                    mock.patch.object(programador.seguimiento, "lista", lambda: segs),
-                   mock.patch.object(programador.seguimiento, "revisa", lambda sid: self.revisadas.append(sid)),
+                   mock.patch.object(programador.seguimiento, "revisa", lambda sid, **k: self.revisadas.append(sid)),
                    mock.patch.object(programador, "_ultima_revision", [0.0])]
         for p in self.ps:
             p.start()

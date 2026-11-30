@@ -31,13 +31,13 @@ def vigiladas(ahora=None, hilo=False):
         _hilo[0] = threading.Thread(target=_revisa, args=(sid,), daemon=True, name="vigilada")
         _hilo[0].start()
     else:
-        seguimiento.revisa(sid)
+        seguimiento.revisa(sid, automatica=True)
     return sid
 
 
 def _revisa(sid):
     try:
-        seguimiento.revisa(sid)
+        seguimiento.revisa(sid, automatica=True)
     except Exception:
         traceback.print_exc()
 

@@ -1261,7 +1261,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
   $('ml-n').textContent=l.length||'';
   if(!l.length){$('ml').innerHTML='<p class="mut">Cuando tus vigiladas se revisen, aquí verás cada juego con su mejor precio.</p>';return;}
   let vig=null;
-  $('ml').innerHTML=l.map((p,i)=>{const nombre=p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))),m=p.mejor,tot=p.con_envio&&m.envio!=null?m.total:m.precio;
+  $('ml').innerHTML=l.map((p,i)=>{const nombre=tituloProducto(p.titulos.map(t=>({titulo:t}))),m=p.mejor,tot=p.con_envio&&m.envio!=null?m.total:m.precio;
     const falta=p.objetivo!=null?tot-p.objetivo:null;
     const cab=p.vigilada!==vig?`<div class="ml-vig">${esc(p.vigilada)}${p.activa?'':' · en pausa'}</div>`:'';vig=p.vigilada;
     return cab+`<div class="ml-fila"><input type="checkbox" data-mlc="${esc(p.grupo)}" ${marcados.has(p.grupo)?'checked':''} aria-label="Marcar para la compra conjunta"><div class="ml-info"><b>${esc(nombre)}</b><div class="ml-sub">

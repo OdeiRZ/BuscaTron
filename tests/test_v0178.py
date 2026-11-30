@@ -89,7 +89,7 @@ class VigiladaOcupada(unittest.TestCase):
         revisadas = []
         with mock.patch.object(programador.seguimiento, "pendientes", lambda ahora=None: [1, 2]), \
                 mock.patch.object(programador.seguimiento, "lista", lambda: segs), \
-                mock.patch.object(programador.seguimiento, "revisa", revisadas.append), \
+                mock.patch.object(programador.seguimiento, "revisa", lambda sid, **k: revisadas.append(sid)), \
                 mock.patch.object(programador, "_ultima_revision", [0.0]), mock.patch.object(programador, "_hilo", [None]):
             self.assertEqual(programador.vigiladas(10_000.0), 2)
         self.assertEqual(revisadas, [2])
@@ -99,7 +99,7 @@ class VigiladaOcupada(unittest.TestCase):
         sigue = threading.Event()
         with mock.patch.object(programador.seguimiento, "pendientes", lambda ahora=None: [1]), \
                 mock.patch.object(programador.seguimiento, "lista", lambda: [{"id": 1, "ultima": 0}]), \
-                mock.patch.object(programador.seguimiento, "revisa", lambda sid: sigue.wait(5)), \
+                mock.patch.object(programador.seguimiento, "revisa", lambda sid, **k: sigue.wait(5)), \
                 mock.patch.object(programador, "_ultima_revision", [0.0]), mock.patch.object(programador, "_hilo", [None]):
             self.assertEqual(programador.vigiladas(10_000.0, hilo=True), 1)      # vuelve enseguida
             self.assertIsNone(programador.vigiladas(10_000.0 + 2 * programador.ESPACIO_VIGILADAS, hilo=True))

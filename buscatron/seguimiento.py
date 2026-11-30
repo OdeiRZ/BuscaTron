@@ -180,7 +180,7 @@ def limpia_avisos(seg_id, res, informe):
     """Retira los avisos que ya no cumplen la búsqueda (agotado, otro idioma, fuera de precio…).
     Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada."""
     vivas = {x["url"] for x in res}
-    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or motor.NO_CONSULTADA in (i.get("error"), i.get("error_tienda"))}
+    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or {motor.NO_CONSULTADA, motor.ESPERA_CAPTCHA} & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}
@@ -311,7 +311,7 @@ def _envia_avisos(seg, nuevos, ts):
     return envio
 
 
-def revisa(seg_id, enviar=True):
+def revisa(seg_id, enviar=True, automatica=False):
     """Ejecuta un seguimiento ahora. Devuelve {'resultados': n, 'avisos': [...], 'envio': {...}}."""
     from . import servicio
     with _cerrojo:
@@ -328,7 +328,7 @@ def revisa(seg_id, enviar=True):
                     return {"ocupado": True}
                 with servicio.trabajo("revision"):     # cuenta como trabajo solo al empezar: un reinicio no espera a toda la cola
                     progreso.reinicia(progreso.actual())
-                    return _vueltas(seg_id, enviar)
+                    return _vueltas(seg_id, enviar, automatica)
     finally:
         with _cerrojo:
             _en_curso.pop(seg_id, None)
@@ -340,10 +340,10 @@ def revisa(seg_id, enviar=True):
                 pass
 
 
-def _vueltas(seg_id, enviar):
+def _vueltas(seg_id, enviar, automatica=False):
     """Revisa y, si la editaste mientras tanto, otra vez con lo nuevo (como mucho una vez más: cada vuelta consulta todas las tiendas)."""
     for vuelta in range(2):
-        r, usada = _revisa(seg_id, enviar)
+        r, usada = _revisa(seg_id, enviar, automatica)
         with bd.conecta() as c:
             ahora = c.execute("SELECT * FROM seguimientos WHERE id=?", (seg_id,)).fetchone()
             if ahora is None:              # la borraste mientras se revisaba: que no queden sus avisos
@@ -354,7 +354,7 @@ def _vueltas(seg_id, enviar):
     return r
 
 
-def _revisa(seg_id, enviar):
+def _revisa(seg_id, enviar, automatica=False):
     """Una revisión con la vigilada tal como está ahora. Devuelve (resultado, vigilada usada)."""
     try:
         with bd.conecta() as c:
@@ -367,7 +367,7 @@ def _revisa(seg_id, enviar):
         hosts = [t["host"] for t in motor.cfg.carga() if (t.get("activa", True) or t.get("bloqueo")) and t["host"] not in sin] if sin else None
         res, informe = motor.buscar(seg["consulta"], seg["incluir"], seg["excluir"], bool(seg["sin_agotados"]),
                                     hosts, seg["pmin"], seg["pmax"], seg_id,
-                                    castellano=bool(seg["castellano"]),
+                                    castellano=bool(seg["castellano"]), automatica=automatica,
                                     **{k: v for k, v in opciones_de(seg).items() if k not in NO_SON_DE_BUSQUEDA})
         opc = opciones_de(seg)
         res = [x for x in res if tipo_vale(opc, x["titulo"])]
@@ -385,6 +385,8 @@ def _revisa(seg_id, enviar):
         progreso.fase(progreso.actual(), "Comprobando las fichas antes de avisar")
         for x in [x for xs in por_tienda.values() for x in xs]:
             f = motor.ficha(x, lista)
+            if f["agotado"] is not None:
+                x.pop("stock_desconocido", None)          # la ficha ya dice si queda
             if f["agotado"]:
                 x["agotado"] = True
             if f["preventa"]:
@@ -554,8 +556,7 @@ def nombre_de_grupo(seg, grupo):
 def _descartada(tienda):
     """Una web que la búsqueda abierta ya no admite (p. ej. un comparador): lo guardado de antes no cuenta como oferta."""
     from . import abierta
-    d = abierta._dominio("https://" + (tienda or ""))
-    return any(d == x or d.endswith("." + x) for x in abierta.DESCARTADAS)
+    return abierta.descartada(abierta._dominio("https://" + (tienda or "")))
 
 
 def mi_lista():

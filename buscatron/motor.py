@@ -9,6 +9,7 @@ from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progre
 DESAFIO_SIN_RESOLVER = ("pide demostrar que eres humano (captcha): se abrió una ventana de Chrome, pero no se resolvió en 90 s. "
                         "Resuélvelo en esa ventana en la próxima búsqueda y la sesión quedará guardada")
 DESAFIO = "pide demostrar que eres humano (captcha). Para resolverlo tú, activa en Ajustes → Navegador la opción de abrir una ventana"
+ESPERA_CAPTCHA = "no se ha consultado: pidió captcha hace poco y las revisiones automáticas esperan unas horas (tus búsquedas sí la consultan)"
 NO_CONSULTADA = "no se ha consultado esta vez (no se pudo leer tu lista de tiendas); se consultará en la próxima búsqueda"
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
 MIN_HISTORIAL = 3
@@ -241,7 +242,7 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     try:
         return _tienda_viva(t, consulta, nav, paginas, estados)
     except navegador.Desafio:
-        _captcha[h] = time.time()
+        _apunta_captcha(h, time.time())
         return h, [], DESAFIO
     except ritmo.SinLista:
         return h, [], NO_CONSULTADA
@@ -252,7 +253,21 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
 
 
 CAPTCHA_HORAS = 6         # las revisiones automáticas no vuelven a una tienda que pidió captcha hasta pasadas estas horas
-_captcha = {}             # host → cuándo pidió captcha por última vez
+
+
+def _captchas():
+    """{host: cuándo pidió captcha por última vez}, guardado en los ajustes: un reinicio no lo olvida."""
+    return dict(ajustes.carga().get("captchas") or {})
+
+
+def _apunta_captcha(h, ts):
+    with cfg.cerrojo:
+        c = _captchas()
+        if ts is None:
+            c.pop(h, None)
+        else:
+            c[h] = ts
+        ajustes.guarda({"captchas": c})
 
 
 def _tienda_viva(t, consulta, nav, paginas, estados):
@@ -266,6 +281,8 @@ def _tienda_viva(t, consulta, nav, paginas, estados):
     else:
         _rechazos.pop(h, None)
         limpia_caida(h)                                      # ha respondido: se olvida que estuvo caída
+        if h in _captchas():                                 # y que pidió captcha (p. ej. lo resolviste en la ventana)
+            _apunta_captcha(h, None)
     return r
 
 
@@ -709,21 +726,28 @@ def frases_de_grupo(consulta, alguna="", vigilada=False):
     frases = [f for f in (extract.normaliza(x).strip() for x in (alguna or "").split(",")) if f]
     palabras = set(extract.normaliza(consulta).split())
     frases = [f for f in frases if not set(f.split()) <= palabras]
-    propias = [w for w in extract.normaliza(consulta).split() if w not in RUIDO]
-    if vigilada and not frases and propias and not set(propias) <= palabras_marca():
+    propias = {_singular(w) for w in extract.normaliza(consulta).split() if w not in RUIDO}
+    if vigilada and not frases and propias and not propias <= palabras_marca(consulta):
         frases = [" ".join(extract.normaliza(consulta).split())]
     return frases
 
 
-def palabras_marca():
-    """Las palabras de marca o línea de juego («marvel champions»): las que pones en «Solo títulos con» de tus vigiladas.
-    Una vigilada cuya búsqueda es solo eso no nombra un juego, así que no se agrupa todo bajo ella."""
+def _singular(w):
+    return w[:-1] if len(w) > 3 and w.endswith("s") else w
+
+
+def palabras_marca(consulta=""):
+    """Las palabras de marca o línea de juego («marvel champions»): las de «Solo títulos con» de una vigilada que busca
+    otra cosa (La Tiranía de Cráneo Rojo con «Marvel Champions»). Una vigilada cuya búsqueda es solo eso no nombra un
+    juego, así que no se agrupa todo bajo ella. La que pone su propio nombre («Eternal Decks» con «Eternal Decks») no cuenta."""
     with bd.conecta() as c:
-        incl = [r[0] for r in c.execute("SELECT incluir FROM seguimientos WHERE incluir IS NOT NULL AND incluir != ''")]
+        filas = c.execute("SELECT consulta, incluir FROM seguimientos WHERE incluir IS NOT NULL AND incluir != ''").fetchall()
+    sing = lambda t: {_singular(w) for w in extract.normaliza(t).split() if w not in RUIDO}
     out = set()
-    for i in incl:
-        out |= {w for w in extract.normaliza(i).split() if w not in RUIDO}
-    return out | {w[:-1] for w in out if w.endswith("s")}
+    for q, i in filas:
+        if sing(i) != sing(q):
+            out |= sing(i)
+    return out
 
 
 def _agrupa(titulos, consulta, frases):
@@ -804,7 +828,7 @@ def clave_objetivo(x, objs):
     al = _alias()
     con_obj = objs.keys() & al.keys()
     fines = {_final(x.get("grupo") or c, al), _final(c, al)} if con_obj else set()
-    k = next((d for d in con_obj if _final(d, al) in fines), None)     # el 🎯 de una variante que se juntó con él
+    k = min((d for d in con_obj if _final(d, al) in fines), key=lambda d: (objs[d]["precio"], d), default=None)     # el 🎯 de una variante que se juntó con él
     if k:
         return k
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
@@ -893,13 +917,13 @@ def historial_producto(grupo):
 def es_caida(err):
     """True si la tienda no respondió (red, captcha, error HTTP…); «no tiene nada que coincida» es una respuesta, y
     NO_CONSULTADA no es cosa de la tienda."""
-    return bool(err) and not err.startswith(SIN_COINCIDENCIAS) and err != NO_CONSULTADA
+    return bool(err) and not err.startswith(SIN_COINCIDENCIAS) and err not in (NO_CONSULTADA, ESPERA_CAPTCHA)
 
 
 def registra_estado(informe, consulta):
     ts = time.time()
     filas = [(h, ts, consulta, i.get("brutos", i.get("encontrados", 0)), i.get("error") or "") for h, i in informe.items()
-             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") != NO_CONSULTADA]   # no cuenta como consulta suya
+             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") not in (NO_CONSULTADA, ESPERA_CAPTCHA)]   # no cuenta como consulta suya
     with bd.conecta() as c:
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 
@@ -971,7 +995,8 @@ def tiendas_sin(consulta, ahora=None):
 
 
 def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, pmin=None, pmax=None, seg_id=None,
-           castellano=True, preventas=False, con_envio=False, segunda_mano=False, abierta=False, region="es", paginas=None, idioma=None, alguna=""):
+           castellano=True, preventas=False, con_envio=False, segunda_mano=False, abierta=False, region="es", paginas=None, idioma=None, alguna="",
+           automatica=False):
     """Devuelve (resultados ordenados por precio, informe por tienda).
     preventas: incluir productos en preventa · con_envio: ordenar por precio + envío · segunda_mano: incluir
     Vinted, Milanuncios… · abierta: buscar también en webs que no están en la lista (region: es | ue | mundo)."""
@@ -996,8 +1021,10 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         sin_el = tiendas_sin(consulta)
         activas = [t for t in activas if t["host"] not in sin_el]
         # ni las que acaban de pedir un captcha: insistir contra una protección es lo que hace que te bloqueen
-        con_captcha = [t["host"] for t in activas if time.time() - _captcha.get(t["host"], 0) < CAPTCHA_HORAS * 3600]
-        activas = [t for t in activas if t["host"] not in con_captcha]
+        if automatica:
+            cap = _captchas()
+            con_captcha = [t["host"] for t in activas if time.time() - cap.get(t["host"], 0) < CAPTCHA_HORAS * 3600]
+            activas = [t for t in activas if t["host"] not in con_captcha]
     por_host = {t["host"]: t for t in lista}
     inc = extract.normaliza(incluir).split()
     frases = [f for f in (extract.normaliza(x).strip() for x in (alguna or "").split(",")) if f]   # basta con una (p. ej. nombres de campañas)
@@ -1026,8 +1053,8 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         return vale
 
     res, informe = [], {}
-    for h in con_captcha:              # cuenta como sin respuesta: sus avisos no se tocan
-        informe[h] = {"encontrados": 0, "error": DESAFIO, "caida": True}
+    for h in con_captcha:              # no se le pregunta: sus avisos no se tocan y no cuenta como tienda sin respuesta
+        informe[h] = {"encontrados": 0, "error": ESPERA_CAPTCHA, "caida": False}
     ahora = time.time()
     # Con el ritmo por tienda cada una espera su turno, así que se consultan más a la vez (cada hilo, una tienda distinta).
     # Una tienda que acaba de volver de un bloqueo se consulta unos días con una sola página.

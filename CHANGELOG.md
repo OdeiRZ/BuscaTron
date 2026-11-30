@@ -3,6 +3,15 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.28] - 2026-11-30
+
+### Corregido (revisión de código)
+- Una oferta de la búsqueda abierta sin stock declarado avisa en cuanto la ficha que se lee al revisar confirma el stock (antes solo con una ficha reciente en caché).
+- Captcha: se olvida en cuanto la tienda responde (p. ej. si lo resolviste en la ventana); solo lo saltan las revisiones automáticas, no «Revisar ahora»; se recuerda aunque BuscaTron se reinicie; y la tienda saltada dice por qué y no cuenta como «sin respuesta».
+- Una vigilada con su propio nombre en «Solo títulos con» («Eternal Decks») ya no pierde el agrupado; la marca se reconoce en singular o plural.
+- Si dos variantes fundidas tienen 🎯, siempre manda el más bajo.
+- Mi lista: la fila dice el producto (la cabecera ya es la vigilada). Las webs descartadas se comprueban con una sola regla.
+
 ## [0.25.27] - 2026-11-30
 
 ### Corregido

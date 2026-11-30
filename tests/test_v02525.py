@@ -15,13 +15,12 @@ class Arreglos(unittest.TestCase):
         for p in self.p:
             p.start()
         motor._alias_leido[0] = None
-        motor._captcha.clear()
+        motor.ajustes.guarda({"captchas": {}})
 
     def tearDown(self):
         for p in reversed(self.p):
             p.stop()
         motor._alias_leido[0] = None
-        motor._captcha.clear()
 
     def test_lista_ilegible_no_borra_avisos(self):
         sid = seguimiento.guarda({"consulta": "x"})
@@ -37,6 +36,16 @@ class Arreglos(unittest.TestCase):
         self.assertEqual(len({g["grupo"] for g in motor.grupos(ts, "marvel champions", vigilada=True)}), 3)
         ts = ["Marvel Champions: Agentes de S.H.I.E.L.D. (Castellano)", "(03-26-2027 PREVENTA) Agentes de S.H.I.E.L.D."]
         self.assertEqual(len({g["grupo"] for g in motor.grupos(ts, "agentes de shield", vigilada=True)}), 1)
+
+    def test_su_propio_nombre_en_solo_titulos_con_no_es_marca(self):
+        seguimiento.guarda({"consulta": "Eternal Decks", "incluir": "Eternal Decks"})
+        ts = ["Eternal Decks: juego de cartas cooperativo", "ES NUEVO Eternal Decks juego de mesa cartas español"]
+        self.assertEqual(len({g["grupo"] for g in motor.grupos(ts, "Eternal Decks", vigilada=True)}), 1)
+
+    def test_marca_en_singular_o_plural(self):
+        seguimiento.guarda({"consulta": "La Tiranía de Cráneo Rojo", "incluir": "Marvel Champion"})
+        ts = ["Marvel Champions: La Era de Apocalipsis", "Marvel Champions: Héroes Reunidos"]
+        self.assertEqual(len({g["grupo"] for g in motor.grupos(ts, "marvel champions", vigilada=True)}), 2)
 
     def test_objetivo_de_variante_con_grupo_de_vigilada(self):
         with bd.conecta() as c:
@@ -58,11 +67,16 @@ class Arreglos(unittest.TestCase):
             llamadas.append(t["host"])
             raise navegador.Desafio("captcha")
         with mock.patch.object(motor, "_tienda_viva", tienda), mock.patch.object(motor.navegador, "disponible", lambda: False):
-            motor.buscar("x", seg_id=1)
-            _, inf = motor.buscar("x", seg_id=1)                    # otra revisión enseguida: no se le pide
-            self.assertTrue(inf["a.es"]["caida"])
-            motor.buscar("x")                                       # tu búsqueda sí
-        self.assertEqual(llamadas, ["a.es", "a.es"])
+            motor.buscar("x", seg_id=1, automatica=True)
+            _, inf = motor.buscar("x", seg_id=1, automatica=True)   # otra revisión automática enseguida: no se le pide
+            self.assertEqual((inf["a.es"]["error"], inf["a.es"]["caida"]), (motor.ESPERA_CAPTCHA, False))
+            motor.buscar("x", seg_id=1)                             # «Revisar ahora» sí
+            motor.buscar("x")                                       # y tu búsqueda también
+        self.assertEqual(llamadas, ["a.es", "a.es", "a.es"])
+        motor.ajustes.guarda({"captchas": {"a.es": 1}})
+        with mock.patch.object(motor, "_tienda_consulta", lambda t, *a: ("a.es", [], None)),                 mock.patch.object(motor.navegador, "disponible", lambda: False):
+            motor._tienda_viva({"host": "a.es"}, "x", None, 1, False)     # responde bien: se olvida el captcha
+        self.assertEqual(motor._captchas(), {})
 
 
 if __name__ == "__main__":

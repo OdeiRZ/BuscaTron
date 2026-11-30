@@ -28,6 +28,11 @@ TLD_ES = {"es", "cat", "eus", "gal"}
 POR_DOMINIO = 2       # como máximo, páginas por dominio
 
 
+def descartada(d):
+    """¿Esta web (dominio, también sus subdominios) no es una tienda para la búsqueda abierta?"""
+    return any(d == x or d.endswith("." + x) for x in DESCARTADAS)
+
+
 def _dominio(url):
     h = (urlparse(url).netloc or "").lower().split(":")[0]
     return h[4:] if h.startswith("www.") else h
@@ -181,7 +186,7 @@ def busca(consulta, region="es", excluir_hosts=(), castellano=True, nav=None, ma
     elegidas, por_dominio = [], {}
     for u in urls:
         d = _dominio(u)
-        if (not d or d in excluir_hosts or any(d == x or d.endswith("." + x) for x in BLOQUEADAS) or any(d == x or d.endswith("." + x) for x in DESCARTADAS)
+        if (not d or d in excluir_hosts or any(d == x or d.endswith("." + x) for x in BLOQUEADAS) or descartada(d)
                 or not _region_ok(d, region) or por_dominio.get(d, 0) >= POR_DOMINIO):
             continue
         por_dominio[d] = por_dominio.get(d, 0) + 1
