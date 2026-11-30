@@ -27,9 +27,6 @@ class Compra(unittest.TestCase):
         self.assertEqual((r[0]["total"], [o["tienda"] for o in r[0]["pedidos"]]), (60.0, ["x.es"]))   # todo en x: envío gratis
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CampanaEnSuDia(unittest.TestCase):
     def test_cyber_monday_es_el_lunes(self):
@@ -40,3 +37,7 @@ class CampanaEnSuDia(unittest.TestCase):
         self.assertTrue(f("2026-11-30")["ya"])                                     # lunes
         self.assertIsNone(f("2026-12-01"))                                          # martes: ya pasó
         self.assertEqual((f("2026-11-28")["nombre"], f("2026-11-28")["ya"]), ("Cyber Monday", False))   # el sábado ya no es Black Friday
+
+
+if __name__ == "__main__":
+    unittest.main()

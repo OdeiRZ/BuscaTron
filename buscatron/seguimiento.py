@@ -176,7 +176,7 @@ def limpia_avisos(seg_id, res, informe):
     """Retira los avisos que ya no cumplen la búsqueda (agotado, otro idioma, fuera de precio…).
     Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada."""
     vivas = {x["url"] for x in res}
-    sin_respuesta = {h for h, i in informe.items() if i.get("caida")}
+    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or motor.NO_CONSULTADA in (i.get("error"), i.get("error_tienda"))}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}
@@ -543,7 +543,8 @@ def _desde(c, seg):
 def _descartada(tienda):
     """Una web que la búsqueda abierta ya no admite (p. ej. un comparador): lo guardado de antes no cuenta como oferta."""
     from . import abierta
-    return abierta._dominio("https://" + (tienda or "")) in abierta.DESCARTADAS
+    d = abierta._dominio("https://" + (tienda or ""))
+    return any(d == x or d.endswith("." + x) for x in abierta.DESCARTADAS)
 
 
 def mi_lista():

@@ -56,9 +56,6 @@ class Arreglos(unittest.TestCase):
         self.assertFalse(any(k in x for x in t.values() for k in ("parada", "no_lee", "fallos_auto", "fallos_desde")))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class MiListaSinComparadores(unittest.TestCase):
     def test_ludometro_no_sale(self):
@@ -75,3 +72,7 @@ class MiListaSinComparadores(unittest.TestCase):
                 c.execute("UPDATE seguimientos SET ultima=1000, estado='ok' WHERE id=?", (sid,))
             self.assertEqual(seguimiento.mi_lista()[0]["mejor"]["tienda"], "t.es")
             motor._alias_leido[0] = None
+
+
+if __name__ == "__main__":
+    unittest.main()

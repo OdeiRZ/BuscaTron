@@ -3,6 +3,17 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.25] - 2026-11-30
+
+### Corregido (revisión de código)
+- Si tu lista de tiendas no se podía leer durante una revisión, se borraban los avisos de esa vigilada y te volvían a llegar por Telegram en la siguiente: ahora esas tiendas cuentan como sin respuesta y sus avisos no se tocan.
+- Una vigilada cuya búsqueda es solo la marca («marvel champions», o lo que pongas en «Solo títulos con») ya no junta todos sus productos en una tarjeta: el grupo por vigilada es para las que nombran un juego.
+- El 🎯 puesto en una variante fundida se encuentra también cuando la tarjeta va por el grupo de la vigilada.
+- Mi lista descarta también los subdominios de esas webs (p. ej. es.ludometro.com), igual que la búsqueda abierta.
+- Una oferta de la búsqueda abierta sin stock declarado avisa en cuanto su ficha confirma que hay stock.
+- Una tienda que pide captcha no se consulta en las revisiones automáticas durante 6 h (tus búsquedas sí, para poder resolverlo en la ventana).
+- Al volver a la pestaña de Avisos se recargan siempre, aunque haya revisiones seguidas en marcha. El texto «se vuelve a mirar cada N días» sale del ajuste real.
+
 ## [0.25.24] - 2026-11-30
 
 ### Corregido

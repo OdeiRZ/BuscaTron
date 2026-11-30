@@ -241,6 +241,7 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     try:
         return _tienda_viva(t, consulta, nav, paginas, estados)
     except navegador.Desafio:
+        _captcha[h] = time.time()
         return h, [], DESAFIO
     except ritmo.SinLista:
         return h, [], NO_CONSULTADA
@@ -248,6 +249,10 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
             marca_caida(h)
         return h, [], f"no se pudo conectar ({str(e)[:60]})"
+
+
+CAPTCHA_HORAS = 6         # las revisiones automáticas no vuelven a una tienda que pidió captcha hasta pasadas estas horas
+_captcha = {}             # host → cuándo pidió captcha por última vez
 
 
 def _tienda_viva(t, consulta, nav, paginas, estados):
@@ -474,6 +479,7 @@ def corrige_stock(res, lista):
         agotado, preventa = stock.get(x["url"], (None, None))
         if agotado is not None:
             x["agotado"] = agotado
+            x.pop("stock_desconocido", None)          # su ficha ya lo dice
         if preventa:
             x["preventa"] = True
 
@@ -703,9 +709,21 @@ def frases_de_grupo(consulta, alguna="", vigilada=False):
     frases = [f for f in (extract.normaliza(x).strip() for x in (alguna or "").split(",")) if f]
     palabras = set(extract.normaliza(consulta).split())
     frases = [f for f in frases if not set(f.split()) <= palabras]
-    if vigilada and not frases and extract.normaliza(consulta).strip():
+    propias = [w for w in extract.normaliza(consulta).split() if w not in RUIDO]
+    if vigilada and not frases and propias and not set(propias) <= palabras_marca():
         frases = [" ".join(extract.normaliza(consulta).split())]
     return frases
+
+
+def palabras_marca():
+    """Las palabras de marca o línea de juego («marvel champions»): las que pones en «Solo títulos con» de tus vigiladas.
+    Una vigilada cuya búsqueda es solo eso no nombra un juego, así que no se agrupa todo bajo ella."""
+    with bd.conecta() as c:
+        incl = [r[0] for r in c.execute("SELECT incluir FROM seguimientos WHERE incluir IS NOT NULL AND incluir != ''")]
+    out = set()
+    for i in incl:
+        out |= {w for w in extract.normaliza(i).split() if w not in RUIDO}
+    return out | {w[:-1] for w in out if w.endswith("s")}
 
 
 def _agrupa(titulos, consulta, frases):
@@ -785,8 +803,8 @@ def clave_objetivo(x, objs):
         return c
     al = _alias()
     con_obj = objs.keys() & al.keys()
-    fin = _final(x.get("grupo") or c, al) if con_obj else None
-    k = next((d for d in con_obj if _final(d, al) == fin), None)     # el 🎯 de una variante que se juntó con él
+    fines = {_final(x.get("grupo") or c, al), _final(c, al)} if con_obj else set()
+    k = next((d for d in con_obj if _final(d, al) in fines), None)     # el 🎯 de una variante que se juntó con él
     if k:
         return k
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
@@ -907,7 +925,7 @@ def estado_tiendas(ultimas=10):
                 {**(t.get("envio_auto") or {}), "suyo": True} if t.get("envio_auto") else None
             out.append({"host": h, "nombre": t.get("nombre") or h, "activa": t.get("activa", True), "manual": bool(t.get("manual")),
                         "bloqueada": bool(t.get("bloqueo")), "salta_en": salta.get(h, []), "envio": envio,
-                        "consultas": len(filas), "con_resultados": con, "ultimo_ok": ult_ok, "ultimo_error": ult_err,
+                        "consultas": len(filas), "con_resultados": con, "vuelve_dias": VUELVE_A_MIRAR, "ultimo_ok": ult_ok, "ultimo_error": ult_err,
                         "sugerir_desactivar": bool(t.get("activa", True) and not t.get("manual") and len(filas) >= 6 and con == 0)})
     return sorted(out, key=lambda x: (not x["sugerir_desactivar"], x["manual"], -x["con_resultados"], x["nombre"]))
 
@@ -973,9 +991,13 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     # «solo enlace» aunque no tenga dirección de búsqueda (su enlace es la portada): si no, se consultaba igual
     manuales = [t for t in activas if t.get("manual") or cfg.nunca(t["host"])]
     activas = [t for t in activas if t not in manuales]
+    con_captcha = []
     if seg_id is not None:            # revisión de una vigilada: sin las tiendas que nunca tienen este juego
         sin_el = tiendas_sin(consulta)
         activas = [t for t in activas if t["host"] not in sin_el]
+        # ni las que acaban de pedir un captcha: insistir contra una protección es lo que hace que te bloqueen
+        con_captcha = [t["host"] for t in activas if time.time() - _captcha.get(t["host"], 0) < CAPTCHA_HORAS * 3600]
+        activas = [t for t in activas if t["host"] not in con_captcha]
     por_host = {t["host"]: t for t in lista}
     inc = extract.normaliza(incluir).split()
     frases = [f for f in (extract.normaliza(x).strip() for x in (alguna or "").split(",")) if f]   # basta con una (p. ej. nombres de campañas)
@@ -1004,6 +1026,8 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         return vale
 
     res, informe = [], {}
+    for h in con_captcha:              # cuenta como sin respuesta: sus avisos no se tocan
+        informe[h] = {"encontrados": 0, "error": DESAFIO, "caida": True}
     ahora = time.time()
     # Con el ritmo por tienda cada una espera su turno, así que se consultan más a la vez (cada hilo, una tienda distinta).
     # Una tienda que acaba de volver de un bloqueo se consulta unos días con una sola página.
