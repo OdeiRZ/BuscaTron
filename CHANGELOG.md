@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.23] - 2026-11-30
+
+### Corregido
+- Mi lista ya no enseña ofertas de webs que la búsqueda abierta descarta (p. ej. Ludómetro, un comparador) guardadas antes de descartarlas: coincide con Avisos sin esperar a la siguiente revisión.
+
 ## [0.25.22] - 2026-11-30
 
 ### Corregido

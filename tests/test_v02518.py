@@ -58,3 +58,20 @@ class Arreglos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MiListaSinComparadores(unittest.TestCase):
+    def test_ludometro_no_sale(self):
+        import time
+        d = tempfile.mkdtemp()
+        with mock.patch.object(bd, "RUTA", os.path.join(d, "t.db")), mock.patch.object(ajustes, "RUTA", os.path.join(d, "c.json")), \
+                mock.patch.object(tiendas, "RUTA", os.path.join(d, "l.json")):
+            motor._alias_leido[0] = None
+            sid = seguimiento.guarda({"consulta": "motivos siniestros", "pmax": "40"})
+            with bd.conecta() as c:
+                for t, u, p in (("ludometro.com", "https://ludometro.com/x", 30), ("t.es", "https://t.es/x", 38)):
+                    c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,preventa,seg_id) VALUES(1000,'x',?,?,?,?,0,0,?)",
+                              (t, "Motivos Siniestros", u, p, sid))
+                c.execute("UPDATE seguimientos SET ultima=1000, estado='ok' WHERE id=?", (sid,))
+            self.assertEqual(seguimiento.mi_lista()[0]["mejor"]["tienda"], "t.es")
+            motor._alias_leido[0] = None

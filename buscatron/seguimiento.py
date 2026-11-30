@@ -566,7 +566,8 @@ def mi_lista():
         pegado = [{**x, "tienda": h} for h in manuales if opc.get("segunda_mano") or tiendas_[h].get("tipo") != "segunda_mano"
                   for x in importar.vigentes(h, seg["consulta"])]
         pegado = [x for x in pegado if modo == "todos" or motor.permite(*motor.idioma_de(x["titulo"]), modo)]
-        vivas = filas_de[seg["id"]]
+        from . import abierta
+        vivas = [x for x in filas_de[seg["id"]] if abierta._dominio("https://" + x["tienda"]) not in abierta.DESCARTADAS]   # p. ej. comparadores
         stock, idi = motor.stock_de_fichas([x["url"] for x in vivas]), motor.idiomas_de_fichas([x["url"] for x in vivas])
         for x in vivas:                  # lo que dijo su ficha manda sobre el listado
             ago, pre = stock.get(x["url"], (None, None))
