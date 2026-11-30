@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.27] - 2026-11-30
+
+### Corregido
+- La tarjeta de una vigilada dice a qué precio avisa de verdad: si tienes un 🎯 para ese juego, el tuyo («Te avisa si cuesta 39,00 € o menos (tu 🎯 de este juego)»), y si tu 🎯 está por encima del precio máximo, el máximo (lo de más ni se mira).
+
 ## [0.25.26] - 2026-11-30
 
 ### Cambiado

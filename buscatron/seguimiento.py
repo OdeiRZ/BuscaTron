@@ -52,8 +52,11 @@ def lista():
         filas = [dict(r) for r in c.execute("SELECT * FROM seguimientos ORDER BY id")]
     with _cerrojo:
         en_curso = dict(_en_curso)
+    objs = motor.objetivos()
     for f in filas:
         f["opciones"] = opciones_de(f)      # para la web: un objeto, no un texto
+        k = motor.clave_objetivo({"titulo": f["consulta"]}, objs) if objs else None
+        f["objetivo_juego"] = objs[k]["precio"] if k else None     # tu 🎯 del juego que vigila: manda sobre el de la vigilada
         f["revisando"] = f["id"] in en_curso
         f["revisando_desde"] = en_curso.get(f["id"])     # para que la web diga cuánto lleva
     return filas

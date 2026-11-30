@@ -1299,8 +1299,11 @@ function cabeceraSeg(l){const act=l.filter(s=>s.activo).length,pau=l.length-act,
   ${pau&&act?`<div class="filtro-seg" role="group" aria-label="Mostrar">${Object.entries(FILTRO_SEG).map(([k,v])=>`<button type="button" class="chip ${k===filtroSeg?'on':''}" data-fseg="${k}" aria-pressed="${k===filtroSeg}">${v} · ${n[k]}</button>`).join('')}</div>`:''}
   <div class="orden-res"><label for="seg-orden">Ordenar por</label><select id="seg-orden">${Object.entries(ORDEN_SEG).map(([k,v])=>`<option value="${k}" ${k===ordenSeg?'selected':''}>${v}</option>`).join('')}</select></div>`;}
 function tarjetaSeg(s){
-  const avisaA=s.objetivo!=null?s.objetivo:s.pmax;
-  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${s.objetivo==null?' (su precio máximo)':''}`,s.bajo_historico&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'nunca (no tiene condición de aviso: solo guarda el historial de precios)';
+  // lo que manda: tu 🎯 del juego, el de la vigilada o su precio máximo; y nunca por encima del máximo (lo de más ni se mira)
+  const obj=s.objetivo_juego!=null?s.objetivo_juego:s.objetivo,tope=s.pmax!=null&&(obj==null||s.pmax<obj);
+  const avisaA=tope?s.pmax:obj;
+  const porque=tope?(obj!=null?` (su precio máximo: tu 🎯 de ${euro(obj)} queda por encima)`:' (su precio máximo)'):s.objetivo_juego!=null?' (tu 🎯 de este juego)':'';
+  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${porque}`,s.bajo_historico&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'nunca (no tiene condición de aviso: solo guarda el historial de precios)';
   const canales=s.canales.split(',').map(c=>({app:'pestaña Avisos',telegram:'Telegram',correo:'correo'}[c]||c)).join(' y ');
   const est=revisando(s)?'<span class="tag run estado-seg">Revisándose…</span>':s.activo?'<span class="tag ok estado-seg">Activa</span>':'<span class="tag estado-seg">En pausa</span>';
   const rango=`${s.pmin!=null?` · desde ${euro(s.pmin)}`:''}${s.pmax!=null?` · hasta ${euro(s.pmax)}`:''}`;
