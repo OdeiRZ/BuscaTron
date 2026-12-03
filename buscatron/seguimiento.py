@@ -176,17 +176,18 @@ def vacia_avisos():
         c.execute("UPDATE avisos SET oculto=1")
 
 
-def limpia_avisos(seg_id, res, informe):
+def limpia_avisos(seg_id, res, informe, seg=None):
     """Retira los avisos que ya no cumplen la búsqueda (agotado, otro idioma, fuera de precio…).
-    Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada."""
-    vivas = {x["url"] for x in res}
+    Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada.
+    Si la oferta sigue pero ha subido, el aviso pasa a decir su precio de ahora (o se quita si ya no cumple)."""
+    vivas = {x["url"]: x for x in res}
     sin_respuesta = {h for h, i in informe.items() if i.get("caida") or {motor.NO_CONSULTADA, motor.ESPERA_CAPTCHA} & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}
     manuales = {t["host"] for t in lista if t.get("manual") or motor.cfg.nunca(t["host"])}
     with bd.conecta() as c:
-        for r in c.execute("SELECT id, url, tienda FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
+        for r in c.execute("SELECT id, url, tienda, precio FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
             if r["tienda"] in informe:
                 intocable = r["tienda"] in sin_respuesta
             elif r["tienda"] in mias:  # tienda tuya que no se consultó (bloqueada o desactivada): no se sabe nada nuevo
@@ -197,6 +198,13 @@ def limpia_avisos(seg_id, res, informe):
                 intocable = True       # «solo enlace»: si ya no está, es que caducó lo pegado, no que haya cambiado
             if r["url"] not in vivas and not intocable:
                 c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
+            elif r["url"] in vivas and seg and vivas[r["url"]]["precio"] > r["precio"] + 0.005:
+                x = vivas[r["url"]]
+                motivo = _motivo(c, seg, {**x, "_ts": time.time()})
+                if motivo:
+                    c.execute("UPDATE avisos SET precio=?, motivo=? WHERE id=?", (x["precio"], motivo, r["id"]))
+                else:
+                    c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
 
 
 def _motivo(c, seg, x):
@@ -371,7 +379,7 @@ def _revisa(seg_id, enviar, automatica=False):
                                     **{k: v for k, v in opciones_de(seg).items() if k not in NO_SON_DE_BUSQUEDA})
         opc = opciones_de(seg)
         res = [x for x in res if tipo_vale(opc, x["titulo"])]
-        limpia_avisos(seg_id, res, informe)
+        limpia_avisos(seg_id, res, informe, seg)
         modo = motor.modo_idioma(bool(seg["castellano"]), opc.get("idioma"))
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
