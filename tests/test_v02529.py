@@ -44,5 +44,12 @@ class AvisoQueSube(unittest.TestCase):
         self.assertEqual(r["precio"], 36.3)
 
 
+class Comparadores(unittest.TestCase):
+    def test_preciosjuegosdemesa_no_es_tienda(self):
+        from buscatron import abierta
+        self.assertTrue(abierta.descartada("preciosjuegosdemesa.es"))
+        self.assertTrue(seguimiento._descartada("preciosjuegosdemesa.es"))
+
+
 if __name__ == "__main__":
     unittest.main()
