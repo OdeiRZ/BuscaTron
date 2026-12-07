@@ -18,7 +18,8 @@ from . import ajustes, extract, fetch
 DESCARTADAS = {"youtube.com", "facebook.com", "instagram.com", "pinterest.com", "pinterest.es", "reddit.com", "twitter.com", "x.com",
                "tiktok.com", "wikipedia.org", "fandom.com", "boardgamegeek.com", "google.com", "google.es", "bing.com", "microsoft.com",
                "duckduckgo.com", "yahoo.com", "linkedin.com", "tripadvisor.es", "trustpilot.com", "twitch.tv", "wikia.com", "ludonauta.es",
-               "ludometro.com", "preciosjuegosdemesa.es"}   # comparadores de precios: no venden, su «precio» no es una oferta con stock
+               "ludometro.com", "preciosjuegosdemesa.es",   # comparadores de precios: no venden, su «precio» no es una oferta con stock
+               "dreamygentle.com"}   # tienda falsa (aviso del 7/12)
 # Ya se ofrecen como «solo enlace»: bloquean cualquier acceso automático.
 BLOQUEADAS = {"amazon.es", "amazon.com", "ebay.es", "ebay.com", "wallapop.com", "idealo.es", "milanuncios.com", "vinted.es", "pccomponentes.com",
               "bixoto.com", "ferreteriaibermadrid.es"}    # estas dos, nunca de forma automática (aunque las quites de tu lista)
