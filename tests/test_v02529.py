@@ -51,5 +51,49 @@ class Comparadores(unittest.TestCase):
         self.assertTrue(seguimiento._descartada("preciosjuegosdemesa.es"))
 
 
+class WebsFueraDeLaLista(AvisoQueSube):
+    """v0.25.32: tras el aviso de una tienda falsa por Telegram (7/12)."""
+
+    def _registra(self, res):
+        sid = seguimiento.guarda({"consulta": "titan loco", "pmax": 39, "canales": "app,telegram"})
+        with bd.conecta() as c:
+            seg = dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
+            for x in res:
+                x.setdefault("grupo", "f:titan loco")
+            return seg, seguimiento._registra_avisos(c, seg, seguimiento.opciones_de(seg), "todos", res, 2e9)
+
+    def test_web_muy_por_debajo_de_tus_tiendas_no_avisa(self):
+        _, n = self._registra([{"url": "m", "tienda": "mesa.es", "titulo": "Titan loco", "precio": 38.21},
+                               {"url": "f", "tienda": "falsa.com", "titulo": "Titan loco", "precio": 30.59, "origen": "web"}])
+        self.assertEqual([x["url"] for x in n], ["m"])
+
+    def test_web_cerca_avisa_con_advertencia_pero_no_por_telegram(self):
+        seg, n = self._registra([{"url": "m", "tienda": "mesa.es", "titulo": "Titan loco", "precio": 38.21},
+                                 {"url": "w", "tienda": "otra.es", "titulo": "Titan loco", "precio": 36, "origen": "web"}])
+        w = next(x for x in n if x["url"] == "w")
+        self.assertIn("no verificada", w["motivo"])
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": None}) as e:
+            seguimiento._envia_avisos(seg, n, 2e9)
+        self.assertNotIn("otra.es", e.call_args[0][2])
+        self.assertIn("38,21", e.call_args[0][2])
+        with mock.patch.object(seguimiento.notifica, "envia") as e:
+            seguimiento._envia_avisos(seg, [w], 2e9)
+        e.assert_not_called()
+
+    def test_sin_tiendas_tuyas_con_el_juego_avisa_con_advertencia(self):
+        _, n = self._registra([{"url": "w", "tienda": "otra.es", "titulo": "Titan loco", "precio": 30, "origen": "web"}])
+        self.assertIn("no verificada", n[0]["motivo"])
+
+    def test_al_subir_conserva_la_advertencia(self):
+        sid = seguimiento.guarda({"consulta": "titan loco", "pmax": 39})
+        with bd.conecta() as c:
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'o.es','X','u',36,?)",
+                      (sid, "cuesta 36,00 €" + seguimiento.NO_VERIFICADA))
+            seg = dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
+        seguimiento.limpia_avisos(sid, [{"url": "u", "tienda": "o.es", "titulo": "X", "precio": 37, "origen": "web"}], {"o.es": {}}, seg)
+        with bd.conecta() as c:
+            self.assertIn("no verificada", c.execute("SELECT motivo FROM avisos").fetchone()[0])
+
+
 if __name__ == "__main__":
     unittest.main()

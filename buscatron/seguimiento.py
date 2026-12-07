@@ -17,6 +17,8 @@ DE_LA_BUSQUEDA = ("consulta", "incluir", "excluir", "pmin", "pmax", "objetivo", 
 MIN_OBSERVACIONES = 4      # mínimo de precios previos de un artículo para fiarse de su media
 REAVISO_DIAS = 30
 RARO = 0.4                 # un 40 % por debajo de la mediana de las demás tiendas: «precio raro»
+SOSPECHOSO = 0.15          # una web fuera de tu lista más de un 15 % por debajo de tu tienda más barata: no se avisa
+NO_VERIFICADA = " · ⚠️ web fuera de tu lista, no verificada: compruébala antes de comprar"
 FICHAS_POR_AVISO = 4       # fichas que se leen por tienda antes de avisar (las más baratas; el resto, con lo ya sabido)
 _cerrojo = threading.Lock()
 _en_curso = {}         # id → cuándo empezó su revisión
@@ -187,7 +189,7 @@ def limpia_avisos(seg_id, res, informe, seg=None):
     mias = {t["host"] for t in lista}
     manuales = {t["host"] for t in lista if t.get("manual") or motor.cfg.nunca(t["host"])}
     with bd.conecta() as c:
-        for r in c.execute("SELECT id, url, tienda, precio FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
+        for r in c.execute("SELECT id, url, tienda, precio, motivo FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
             if r["tienda"] in informe:
                 intocable = r["tienda"] in sin_respuesta
             elif r["tienda"] in mias:  # tienda tuya que no se consultó (bloqueada o desactivada): no se sabe nada nuevo
@@ -202,6 +204,8 @@ def limpia_avisos(seg_id, res, informe, seg=None):
                 x = vivas[r["url"]]
                 motivo = _motivo(c, seg, {**x, "_ts": time.time()})
                 if motivo:
+                    motivo += "".join(" · " + a for a in (r["motivo"] or "").split(" · ")[1:]
+                                      if a == "idioma sin confirmar" or a == NO_VERIFICADA[3:])
                     c.execute("UPDATE avisos SET precio=?, motivo=? WHERE id=?", (x["precio"], motivo, r["id"]))
                 else:
                     c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
@@ -281,6 +285,9 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     for v, g in zip(vistos, motor.grupos([v["titulo"] for v in vistos], seg["consulta"], opc.get("alguna", ""), vigilada=True)):
         por_grupo.setdefault(g["grupo"], {}).setdefault(v["tienda"], v["precio"])
     medianas = {g: statistics.median(p.values()) for g, p in por_grupo.items() if g and len(p) >= 3}
+    # lo más barato de cada producto en TUS tiendas: una web desconocida muy por debajo suele ser una tienda falsa
+    webs = {x["tienda"] for x in res if x.get("origen") == "web"}
+    min_mio = {g: min(v for t, v in p.items() if t not in webs) for g, p in por_grupo.items() if any(t not in webs for t in p)}
     for x in res:
         x["_ts"] = ts
         motivo = _motivo(c, seg, x)
@@ -290,6 +297,11 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         if med and x.get("origen") != "segunda_mano" and x["precio"] < med * (1 - RARO):
             motivo += (f" · ⚠️ {(1 - x['precio'] / med) * 100:.0f} % más barato que en tus demás tiendas ({med:.2f} €):"
                        " puede ser un chollo o un error, compruébalo").replace(".", ",", 1)
+        if x.get("origen") == "web":
+            mio = min_mio.get(x.get("grupo"))
+            if mio and x["precio"] < mio * (1 - SOSPECHOSO):
+                continue                # sospechoso: se ve en la app, con su advertencia, pero no se avisa
+            motivo += NO_VERIFICADA
         if modo != "todos" and not (x.get("idioma") == "es" and x.get("idioma_seguro")):
             motivo += " · idioma sin confirmar"
         if x.get("importado"):          # no se consulta en directo: es lo que pegaste a mano
@@ -306,6 +318,7 @@ def _envia_avisos(seg, nuevos, ts):
     """Manda los avisos nuevos por los canales de la vigilada. Si no llegan por ninguno, quedan pendientes y la
     siguiente revisión lo intenta otra vez (antes se daban por avisados y no se repetían en 30 días)."""
     canales = [k for k in seg["canales"].split(",") if k in ("telegram", "correo")]
+    nuevos = [x for x in nuevos if x.get("origen") != "web"]      # webs fuera de tu lista: solo en la app, con su advertencia
     if not nuevos or not canales:
         return {}
     grupos = agrupa(nuevos)
@@ -574,6 +587,7 @@ def mi_lista():
     from . import importar
     objs = motor.objetivos()
     tiendas_ = {t["host"]: t for t in motor.cfg.carga()}
+    mias = {_host(h) for h in tiendas_}
     manuales = [h for h, t in tiendas_.items() if (t.get("manual") or motor.cfg.nunca(h)) and (t.get("activa", True) or t.get("bloqueo"))]
     ocultos = set(motor.ignorados())
     with bd.conecta() as c:
@@ -629,8 +643,14 @@ def mi_lista():
                         "mediana": statistics.median(vistos[grupo]) if len(vistos.get(grupo, [])) >= 5 else None,
                         "objetivo": obj if obj is not None else objetivo_de(seg), "objetivo_propio": obj is not None, "objetivo_clave": k or grupo,
                         "con_envio": bool(opc.get("con_envio")), "revisada": seg["ultima"],
+                        "fuera_lista": _host(o[0]["tienda"]) not in mias,
                         "por_tienda": _mejor_por_tienda(o)})
     return out
+
+
+def _host(t):
+    t = (t or "").lower()
+    return t[4:] if t.startswith("www.") else t
 
 
 def tiendas_caidas(informe):
