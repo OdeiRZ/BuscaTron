@@ -49,6 +49,8 @@ class Comparadores(unittest.TestCase):
         from buscatron import abierta
         self.assertTrue(abierta.descartada("preciosjuegosdemesa.es"))
         self.assertTrue(seguimiento._descartada("preciosjuegosdemesa.es"))
+        for d in ("www.ludoku.com", "muevecubos.com"):
+            self.assertTrue(seguimiento._descartada(d))
 
 
 class WebsFueraDeLaLista(AvisoQueSube):
