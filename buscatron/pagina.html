@@ -832,15 +832,16 @@ let buscando=null;
 // Medido el 17/11 con 70 tiendas: ~100 s las que se leen directamente; las que necesitan Chrome alargan la búsqueda.
 // Abre cada tienda «solo enlace» con tu búsqueda en su pestaña. El navegador deja abrir una sola pestaña por clic salvo
 // que permitas las ventanas emergentes de BuscaTron: si bloquea alguna, se dice cómo permitirlas
+// Abre cada tienda «solo enlace» con tu búsqueda en su pestaña. El navegador deja abrir una sola pestaña por clic salvo
+// que permitas las ventanas emergentes de BuscaTron. No todos dicen si han bloqueado alguna, así que se explica siempre
 function abreTodas(urls){let bloq=0;urls.forEach(u=>{const w=window.open(u,'_blank');if(w)w.opener=null;else bloq++;});
-  const e=$('abrir-bloq');
-  if(!bloq){if(e)e.hidden=true;aviso(`Abiertas ${urls.length} tiendas`);return;}
-  aviso(`Tu navegador ha bloqueado ${bloq} de ${urls.length} pestañas`);
-  if(e){e.hidden=false;e.innerHTML=`⚠️ Tu navegador ha bloqueado ${bloq} de las ${urls.length} pestañas: solo deja abrir una por clic. Permite las ventanas emergentes de BuscaTron una vez y vuelve a pulsar «Abrir todas»:<br>
-    · <b>Firefox</b>: en la barra amarilla de arriba, «Preferencias» → «Permitir ventanas emergentes para…».<br>
+  aviso(`Abriendo ${urls.length} tiendas`);
+  const e=$('abrir-bloq');if(!e)return;e.hidden=false;
+  e.innerHTML=`${bloq?`⚠️ Tu navegador ha bloqueado ${bloq} de las ${urls.length} pestañas.`:`Deberían haberse abierto ${urls.length} pestañas.`} Si solo se ha abierto una, tu navegador bloquea las demás: permite las ventanas emergentes de BuscaTron una vez y vuelve a pulsar «Abrir todas».<br>
+    · <b>Firefox</b>: en la barra amarilla de arriba, «Preferencias» → «Permitir ventanas emergentes para…». Si no ves la barra: menú ☰ → Ajustes → Privacidad y seguridad → Permisos → «Bloquear ventanas emergentes» → «Excepciones…» y añade esta dirección.<br>
     · <b>Chrome en el PC</b>: el icono de ventana bloqueada a la derecha de la barra de direcciones → «Permitir siempre…» → «Listo».<br>
-    · <b>Chrome en el móvil</b>: en el aviso de abajo, «Mostrar siempre».`;
-    $('manuales').scrollIntoView({behavior:'smooth',block:'start'});}}
+    · <b>Chrome en el móvil</b>: en el aviso de abajo, «Mostrar siempre»; o ⋮ → Configuración → Configuración de sitios → Ventanas emergentes y redirecciones.`;
+  $('manuales').scrollIntoView({behavior:'smooth',block:'start'});}
 function tiempoBusqueda(){const n=(typeof tiendas!=='undefined'?tiendas:[]).filter(t=>t.activa&&!t.manual).length;
   return n>40?`Suele tardar de 2 a 4 minutos con tus ${n} tiendas`:n>20?`Suele tardar de 1 a 3 minutos con tus ${n} tiendas`:'Suele tardar 1 o 2 minutos';}
 function pintaBuscando(lento){$('out').innerHTML=`<div class="card carga"><div class="spin"></div><div>Buscando en tus tiendas…<br><span class="mut">${tiempoBusqueda()}${lento?' (algo más buscando por internet o en segunda mano)':''}: cada tienda se consulta con calma para que no te bloquee. Puedes bloquear el móvil o cambiar de app: la búsqueda sigue y verás el resultado al volver.</span></div></div>`;}
