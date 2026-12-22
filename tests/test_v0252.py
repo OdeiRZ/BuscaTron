@@ -19,7 +19,7 @@ class Arreglos(unittest.TestCase):
             p.stop()
 
     def test_vuelta_de_stock_de_punta_a_punta(self):
-        sid = seguimiento.guarda({"consulta": "marvel hulk", "objetivo": "29", "bajo_historico": "0"})
+        sid = seguimiento.guarda({"consulta": "marvel hulk", "bajo_historico": "0"})
         x = {"titulo": "Marvel Hulk en castellano", "precio": 30.0, "url": "https://t.es/h", "preventa": False, "estado": ""}
         t = {"host": "t.es", "activa": True, "tipo": "tienda", "plantilla": "https://t.es/?q={q}"}
         for agotado, avisos in ((True, 0), (False, 1)):

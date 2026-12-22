@@ -18,9 +18,11 @@ class VuelveStock(unittest.TestCase):
                 ahora = time.time()
                 c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id) VALUES(?,?,?,?,?,?,?,?)", (ahora - 3600, "x", "t", "X", "u", 44, 1, sid))
                 c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id) VALUES(?,?,?,?,?,?,?,?)", (ahora - 3600, "x", "t", "X", "v", 44, 0, sid))
-                self.assertIn("vuelve a estar disponible", seguimiento._motivo(c, seg, {"url": "u", "precio": 44, "_ts": ahora}))
-                self.assertIsNone(seguimiento._motivo(c, seg, {"url": "v", "precio": 44, "_ts": ahora}))          # ya tenía stock
-                self.assertIsNone(seguimiento._motivo(c, seg, {"url": "u", "precio": 60, "_ts": ahora}))          # muy lejos del objetivo
+                self.assertIsNone(seguimiento._motivo(c, seg, {"url": "u", "precio": 44, "_ts": ahora}))          # por encima de tu objetivo
+                self.assertIsNone(seguimiento._motivo(c, seg, {"url": "u", "precio": 40.01, "_ts": ahora}))
+                sin = dict(seg, objetivo=None, pmax=None)
+                self.assertIn("vuelve a estar disponible", seguimiento._motivo(c, sin, {"url": "u", "precio": 44, "_ts": ahora}))
+                self.assertIsNone(seguimiento._motivo(c, sin, {"url": "v", "precio": 44, "_ts": ahora}))          # ya tenía stock
 
 
 if __name__ == "__main__":
