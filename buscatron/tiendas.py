@@ -3,7 +3,8 @@ import json
 import os
 import threading
 import time
-from urllib.parse import quote_plus
+import unicodedata
+from urllib.parse import quote, quote_plus
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUTA = os.path.join(RAIZ, "tiendas.json")
@@ -75,7 +76,9 @@ SEGUNDA_MANO = {
 
 def url_busqueda(plantilla, consulta):
     """Rellena {q} (con +) y {q-} (con guiones, p. ej. Milanuncios) de una plantilla."""
-    return plantilla.replace("{q-}", "-".join(consulta.split())).replace("{q}", quote_plus(consulta))
+    # {q-} va en la ruta: sin tildes (una dirección con «í» sin codificar ni siquiera se puede pedir)
+    sin_tildes = "".join(ch for ch in unicodedata.normalize("NFKD", consulta) if not unicodedata.combining(ch))
+    return plantilla.replace("{q-}", "-".join(quote(w) for w in sin_tildes.split())).replace("{q}", quote_plus(consulta))
 
 
 def carga():

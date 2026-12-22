@@ -97,5 +97,13 @@ class WebsFueraDeLaLista(AvisoQueSube):
             self.assertIn("no verificada", c.execute("SELECT motivo FROM avisos").fetchone()[0])
 
 
+class PlantillaConTildes(unittest.TestCase):
+    def test_ruta_sin_tildes(self):
+        u = tiendas.url_busqueda("https://www.milanuncios.com/anuncios/{q-}.htm?orden=baratos", "La Tiranía de Cráneo Rojo")
+        self.assertEqual(u, "https://www.milanuncios.com/anuncios/La-Tirania-de-Craneo-Rojo.htm?orden=baratos")
+        u.encode("ascii")
+        self.assertEqual(tiendas.url_busqueda("https://x/?q={q}", "Titán"), "https://x/?q=Tit%C3%A1n")
+
+
 if __name__ == "__main__":
     unittest.main()
