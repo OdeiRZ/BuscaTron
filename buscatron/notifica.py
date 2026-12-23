@@ -11,6 +11,10 @@ from email.message import EmailMessage
 from . import ajustes
 
 
+class FaltaAjuste(ValueError):
+    """Falta algo en Ajustes (token, chat, servidor de correo): insistir no lo arregla."""
+
+
 LIMITE_TELEGRAM = 120     # segundos para los reintentos de un mensaje: pasado esto no se espera ni se reintenta más (un envío
                           # ya empezado puede tardar más: el tiempo límite de urllib es por cada espera de la conexión)
 CANALES = ("telegram", "correo")       # por dónde se puede avisar, además de la pestaña Avisos
@@ -47,42 +51,54 @@ def _envia_trozo(url, datos, queda):
 def telegram(texto, a=None):
     a = a or ajustes.carga()
     if not (a["telegram_token"] and a["telegram_chat"]):
-        raise ValueError("falta el token o el chat de Telegram")
+        raise FaltaAjuste("falta el token o el chat de Telegram")
     url = f"https://api.telegram.org/bot{a['telegram_token']}/sendMessage"
     fin = time.monotonic() + LIMITE_TELEGRAM     # todo el mensaje, esperas y envíos (ver _envia_trozo)
     for i, trozo in enumerate(trocea(texto)):
         datos = urllib.parse.urlencode({"chat_id": a["telegram_chat"], "text": trozo,
                                         "disable_web_page_preview": "true"}).encode()
         # El primer trozo no se reintenta (si falla, nada ha salido: la siguiente revisión lo vuelve a intentar entero). Los
-        # demás sí, porque lo anterior ya llegó y reenviarlo todo repetiría lo que ya tienes.
-        for intento in range(3 if i else 1):
-            ultimo = intento == (2 if i else 0)
-            queda = fin - time.monotonic()
-            if queda <= 1:
-                raise TimeoutError("Telegram no responde a tiempo")
-            try:
-                respuesta = _envia_trozo(url, datos, queda)
-            except urllib.error.HTTPError as e:
-                if (e.code != 429 and e.code < 500) or ultimo:
-                    raise                  # 400, 401, 403…: repetirlo da lo mismo
-                espera = 3
-                if e.code == 429:          # «demasiados mensajes»: Telegram dice cuánto esperar
-                    try:
-                        espera = max(1, int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3))
-                    except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
-                        espera = 3
-                if time.monotonic() + espera >= fin:
-                    raise
-                time.sleep(espera)
-                continue
-            except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero
-                if ultimo or time.monotonic() + 3 >= fin:
-                    raise
-                time.sleep(3)
-                continue
-            if not respuesta.get("ok"):
-                raise RuntimeError("Telegram rechazó el mensaje")
-            break
+        # demás sí, porque lo anterior ya llegó y reenviarlo todo repetiría lo que ya tienes; y si aun así fallan, el mensaje
+        # cuenta como enviado (te llegó el principio; lo demás está en la pestaña Avisos).
+        try:
+            _manda_trozo(url, datos, i, fin)
+        except Exception as e:           # noqa: BLE001
+            if not i:
+                raise
+            print(f"Telegram: el trozo {i + 1} no llegó ({str(e)[:80]}); el principio del mensaje sí", flush=True)
+            return
+
+
+def _manda_trozo(url, datos, i, fin):
+    """Un trozo del mensaje, con sus reintentos (ver telegram)."""
+    for intento in range(3 if i else 1):
+        ultimo = intento == (2 if i else 0)
+        queda = fin - time.monotonic()
+        if queda <= 1:
+            raise TimeoutError("Telegram no responde a tiempo")
+        try:
+            respuesta = _envia_trozo(url, datos, queda)
+        except urllib.error.HTTPError as e:
+            if (e.code != 429 and e.code < 500) or ultimo:
+                raise                  # 400, 401, 403…: repetirlo da lo mismo
+            espera = 3
+            if e.code == 429:          # «demasiados mensajes»: Telegram dice cuánto esperar
+                try:
+                    espera = max(1, int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3))
+                except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
+                    espera = 3
+            if time.monotonic() + espera >= fin:
+                raise
+            time.sleep(espera)
+            continue
+        except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero
+            if ultimo or time.monotonic() + 3 >= fin:
+                raise
+            time.sleep(3)
+            continue
+        if not respuesta.get("ok"):
+            raise RuntimeError("Telegram rechazó el mensaje")
+        break
 
 
 def detectar_chat(a=None):
@@ -106,7 +122,7 @@ def detectar_chat(a=None):
 def correo(asunto, texto, a=None):
     a = a or ajustes.carga()
     if not (a["smtp_servidor"] and a["correo_destino"]):
-        raise ValueError("falta el servidor SMTP o el correo de destino")
+        raise FaltaAjuste("falta el servidor SMTP o el correo de destino")
     m = EmailMessage()
     m["Subject"], m["From"], m["To"] = asunto, a["smtp_usuario"] or a["correo_destino"], a["correo_destino"]
     m.set_content(texto)
@@ -126,16 +142,18 @@ SIN_REINTENTO = " (no se reintenta)"     # marca de un error que no se arregla i
 
 
 def _definitivo(e):
-    """¿Este error no se arregla insistiendo? Por su tipo y su código, no por su texto (cada proveedor lo escribe a su
-    manera): falta algo en Ajustes; Telegram rechaza el mensaje o responde 4xx (salvo 429: token revocado, chat que no
-    existe…); el correo no acepta el usuario o la contraseña, no admite lo que hace falta o responde 5xx. Lo demás (sin red,
-    429, 5xx de Telegram, 4xx del correo como «454 inténtalo luego») es pasajero."""
-    if isinstance(e, (ValueError, RuntimeError, smtplib.SMTPAuthenticationError, smtplib.SMTPNotSupportedError)):
+    """¿Este error no se arregla insistiendo? Por su tipo y su código, no por su texto. Solo lo que seguro lo es: falta algo
+    en Ajustes; Telegram rechaza el mensaje o responde 4xx salvo 429 (token revocado, chat que no existe…); el correo no
+    acepta tu contraseña (535) o la dirección de destino no existe (5.1.x). En la duda, se reintenta: una respuesta
+    ilegible, un 454 «inténtalo luego», el cupo diario de Gmail (550 5.4.5) o el buzón lleno se arreglan solos."""
+    if isinstance(e, (FaltaAjuste, RuntimeError, smtplib.SMTPNotSupportedError)):      # el servidor no admite lo que hace falta
         return True
     if isinstance(e, urllib.error.HTTPError):
         return 400 <= e.code < 500 and e.code != 429
-    if isinstance(e, smtplib.SMTPResponseException):
-        return e.smtp_code >= 500
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        return e.smtp_code == 535
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return bool(e.recipients) and all(c in (550, 553) and b"5.1." in (m or b"") for c, m in e.recipients.values())
     return False
 
 

@@ -426,8 +426,7 @@ class RevisionIndependiente(AvisoQueSube):
                 raise urllib.error.HTTPError("u", 400, "Bad Request", {}, None)
             return R()
         with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep"):
-            with self.assertRaises(urllib.error.HTTPError):
-                notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+            notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})     # el principio llegó: cuenta como enviado (v0.25.56)
         self.assertEqual(len(llamadas), 2)
 
     def test_una_busqueda_colgada_no_atrapa_las_nuevas(self):
@@ -672,8 +671,7 @@ class CuartaRevision(RevisionIndependiente):
                 raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(b'{"parameters": {"retry_after": 600}}'))
             return R()
         with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
-            with self.assertRaises(urllib.error.HTTPError):
-                notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+            notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})     # el principio llegó: cuenta como enviado (v0.25.56)
         self.assertEqual(esperas, [])
 
 
@@ -803,8 +801,7 @@ class SextaRevision(RevisionIndependiente):
             return R()
         texto = (chr(10) * 2).join(c * 3990 for c in "abcd")         # cuatro trozos
         with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
-            with self.assertRaises(urllib.error.HTTPError):
-                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+            notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})     # el principio llegó: cuenta como enviado (v0.25.56)
         self.assertLessEqual(sum(esperas), 120)
 
 
@@ -851,8 +848,7 @@ class SeptimaRevision(RevisionIndependiente):
         with mock.patch.object(notifica.urllib.request, "urlopen", abre), \
              mock.patch.object(notifica.time, "monotonic", lambda: reloj[0]), \
              mock.patch.object(notifica.time, "sleep", lambda t: reloj.__setitem__(0, reloj[0] + t)):
-            with self.assertRaises(OSError):
-                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+            notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})     # el principio llegó: cuenta como enviado (v0.25.56)
         self.assertLessEqual(reloj[0], notifica.LIMITE_TELEGRAM + 20)
 
 
@@ -904,8 +900,7 @@ class OctavaRevision(RevisionIndependiente):
         texto = (chr(10) * 2).join(c * 3990 for c in "ab")
         with mock.patch.object(notifica, "_envia_trozo", trozo), mock.patch.object(notifica.time, "monotonic", lambda: reloj[0]), \
              mock.patch.object(notifica.time, "sleep", lambda t: reloj.__setitem__(0, reloj[0] + t)):
-            with self.assertRaises(urllib.error.HTTPError):
-                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+            notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})     # el principio llegó: cuenta como enviado (v0.25.56)
         self.assertEqual((reloj[0], len(llamadas)), (70, 3))          # una espera de 70 s; la segunda (140 s) ya no cabe
 
     def test_cada_envio_lleva_su_tiempo_limite(self):
@@ -971,7 +966,7 @@ class DecimaRevision(RevisionIndependiente):
         import smtplib
         import urllib.error
         http = lambda c: urllib.error.HTTPError("u", c, "x", {}, io.BytesIO(b""))      # noqa: E731
-        casos = ((http(400), True), (http(401), True), (http(403), True), (ValueError("falta el token o el chat de Telegram"), True),
+        casos = ((http(400), True), (http(401), True), (http(403), True), (notifica.FaltaAjuste("falta el token o el chat de Telegram"), True), (ValueError("respuesta ilegible"), False),
                  (RuntimeError("Telegram rechazó el mensaje"), True), (http(429), False), (http(502), False), (OSError("timed out"), False),
                  (smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted"), True),      # Gmail
                  (smtplib.SMTPResponseException(454, b"4.7.0 Temporary authentication failure"), False),          # pasajero
@@ -999,6 +994,44 @@ class DecimaRevision(RevisionIndependiente):
                              ("cuidadosdelapiel.es", False)):
             self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
         self.assertTrue(motor._parece_juego_web({"titulo": "Vantage", "url": "https://tienda.es/juegos-de-mesa/vantage", "tienda": "tienda.es"}))
+
+
+class DuodecimaRevision(RevisionIndependiente):
+    """v0.25.56: lo que encontró la revisión de código de v0.25.55."""
+
+    def test_en_la_duda_se_reintenta(self):
+        from buscatron import notifica
+        import json
+        import smtplib
+        casos = ((smtplib.SMTPAuthenticationError(454, b"4.7.0 Temporary authentication failure"), False),
+                 (smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted"), True),
+                 (json.JSONDecodeError("x", "<html>", 0), False),
+                 (smtplib.SMTPDataError(550, b"5.4.5 Daily user sending quota exceeded"), False),
+                 (smtplib.SMTPRecipientsRefused({"a@b.es": (550, b"5.1.1 user unknown")}), True))
+        for e, perm in casos:
+            self.assertEqual(notifica._definitivo(e), perm, repr(e))
+
+    def test_si_te_llego_el_principio_cuenta_como_enviado(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        llamadas = []
+
+        def trozo(url, datos, queda):
+            llamadas.append(1)
+            if len(llamadas) == 1:
+                return {"ok": True}
+            raise urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(b""))
+        with mock.patch.object(notifica, "_envia_trozo", trozo), mock.patch.object(notifica, "ajustes") as aj:
+            aj.carga.return_value = {"telegram_token": "k", "telegram_chat": "1"}
+            r = notifica.envia(["telegram"], "a", (chr(10) * 2).join(c * 3990 for c in "ab"))
+        self.assertEqual(r, {"telegram": None})
+
+    def test_mas_webs_de_juegos(self):
+        for tienda, url, sale in (("devir-games.es", "https://devir-games.es/p", True), ("tienda-rol.es", "https://tienda-rol.es/p", True),
+                                  ("x.es", "https://x.es/index.php?route=product&cat=juegos-de-mesa", True),
+                                  ("control.es", "https://control.es/p", False), ("gamerzone.es", "https://gamerzone.es/p", False)):
+            self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": url, "tienda": tienda}), sale, tienda)
 
 
 if __name__ == "__main__":

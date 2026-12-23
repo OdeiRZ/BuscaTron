@@ -3,6 +3,13 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.56] - 2026-12-23
+
+### Corregido (duodécima revisión de código)
+- Errores de envío: solo se dan por definitivos los que seguro lo son (falta algo en Ajustes, Telegram rechaza el mensaje o responde 4xx salvo 429, el correo rechaza tu contraseña o la dirección de destino no existe, el servidor no admite lo necesario). En la duda se reintenta: una respuesta ilegible de Telegram, un 454 «inténtalo luego», el cupo diario de Gmail o un buzón lleno ya no hacen perder el aviso.
+- Si te llega el principio de un mensaje largo y falla un trozo de después, el mensaje cuenta como enviado (lo demás está en la pestaña Avisos), en vez de quedar como no enviado con lo que ya te llegó.
+- Webs de juegos por su nombre: también «games», «wargame», «miniaturas» y «rol» como palabra (devir-games, tienda-rol); y la dirección cuenta con su consulta (…?cat=juegos-de-mesa).
+
 ## [0.25.55] - 2026-12-23
 
 ### Corregido (undécima revisión de código)
