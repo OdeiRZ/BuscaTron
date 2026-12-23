@@ -244,6 +244,19 @@ def direccion_https(puerto):
     return url
 
 
+
+def _filtro_vigilada(seg_id):
+    """El historial abierto desde una vigilada (Mi lista, Avisos): solo lo que cumple sus filtros de ahora."""
+    try:
+        with seguimiento.bd.conecta() as c:
+            seg = c.execute("SELECT * FROM seguimientos WHERE id=?", (int(seg_id),)).fetchone()
+    except (ValueError, TypeError):
+        return None
+    if not seg:
+        return None
+    seg = dict(seg)
+    return lambda f: seguimiento.cumple(seg, f["titulo"], f["precio"], f["tienda"])
+
 class Handler(BaseHTTPRequestHandler):
     def _enviar(self, cuerpo, tipo, codigo=200, cabeceras=None):
         self.send_response(codigo)
@@ -289,7 +302,8 @@ class Handler(BaseHTTPRequestHandler):
         rutas = {"/api/tiendas": cfg.carga, "/api/progreso": progreso.lista, "/api/rebajas": lambda: historico.proxima_campana(), "/api/compartido": recoge_compartido, "/api/milista": seguimiento.mi_lista, "/api/seguimientos": seguimiento.lista, "/api/avisos": seguimiento.avisos,
                  "/api/ajustes": ajustes.publico, "/api/red": self._red, "/api/avisos_vistos": lambda: {"hasta": seguimiento.marca_vistos(0)},
                  "/api/arranque": lambda: {"disponible": arranque.disponible(), "activo": arranque.activo()},
-                 "/api/historial": lambda: (motor.historial_producto(parse_qs(url.query)["grupo"][0]) if parse_qs(url.query).get("grupo")
+                 "/api/historial": lambda: (motor.historial_producto(parse_qs(url.query)["grupo"][0], _filtro_vigilada(parse_qs(url.query).get("seg", [""])[0]))
+                                            if parse_qs(url.query).get("grupo")
                                             else motor.historial_de(parse_qs(url.query).get("url", [""])[0])),
                  "/api/objetivos": lambda: [dict(o, vigilan=seguimiento.cubren(o["titulo"], o["precio"])) for o in motor.objetivos().values()],
                  "/api/servicio": servicio.estado, "/api/historico_vigiladas": referencia.por_vigilada,

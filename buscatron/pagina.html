@@ -1218,12 +1218,12 @@ function graficaSVG(p){
     <circle cx="${X(u.ts).toFixed(1)}" cy="${Y(u.precio).toFixed(1)}" r="4.5" style="fill:var(--ok)"/>
     <text x="${L}" y="${H-6}" font-size="10" style="fill:var(--mut)">${f(xs[0])}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="10" style="fill:var(--mut)">${f(xs[xs.length-1])}</text></svg>`;}
 let histPedido=0;     // si abres otra gráfica antes de que llegue la primera, la respuesta vieja se descarta
-async function abreHist(url,titulo,tienda,grupo,todas=true){
+async function abreHist(url,titulo,tienda,grupo,todas=true,seg=null){
   const porProducto=!!(grupo&&todas),yo=++histPedido;
   $('hoja').innerHTML=`<button type="button" class="cierra" aria-label="Cerrar">✕</button><h3>${esc(titulo)}</h3><div class="mut">${porProducto?'Mejor precio en todas tus tiendas':esc(nombreT(tienda))}</div>
     <div class="carga" style="margin:22px 0"><div class="spin"></div>Cargando historial…</div>`;
   if(!$('hist').classList.contains('v'))abreHoja('hist');$('hoja').querySelector('.cierra').onclick=cierraHist;
-  const h=await api(porProducto?'historial?grupo='+encodeURIComponent(grupo):'historial?url='+encodeURIComponent(url)),p=h.puntos||[];
+  const h=await api(porProducto?'historial?grupo='+encodeURIComponent(grupo)+(seg!=null?'&seg='+seg:''):'historial?url='+encodeURIComponent(url)),p=h.puntos||[];
   if(yo!==histPedido)return;
   const cambio=grupo?`<button type="button" class="sec mini" id="hist-cambia" style="margin-top:8px">${porProducto?'Ver solo '+esc(nombreT(tienda)):'Ver el mejor precio en todas las tiendas'}</button>`:'';
   const tiendasP=porProducto?[...new Set(p.map(q=>q.tienda))]:[];
@@ -1236,7 +1236,7 @@ async function abreHist(url,titulo,tienda,grupo,todas=true){
     <p class="ayuda">${p.length<2?'Solo hay un precio guardado. Se añade uno cada vez que lo buscas o se revisa una búsqueda vigilada.':porProducto?'Cada punto es el precio más barato (nuevo y con stock) que encontraron tus búsquedas en esa hora, en la tienda que fuera.':'Cada punto es una vez que lo buscaste o se revisó una búsqueda vigilada.'}</p>
     <div class="acciones"><a style="flex:1 1 140px;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;text-decoration:none;font-weight:600;background:var(--ac2);color:var(--ac)" href="${esc(url)}" target="_blank" rel="noopener">Abrir en la tienda ↗</a></div>`;
   $('hoja').querySelector('.cierra').onclick=cierraHist;
-  if($('hist-cambia'))$('hist-cambia').onclick=()=>abreHist(url,titulo,tienda,grupo,!porProducto);}
+  if($('hist-cambia'))$('hist-cambia').onclick=()=>abreHist(url,titulo,tienda,grupo,!porProducto,seg);}
 
 /* seguimiento */
 function limpiaSeg(){$('sf').reset();$('s-id').value='';$('sf-tit').textContent='＋ Vigilar una búsqueda nueva';ayudaIdioma();sinTiendas=new Set();pintaSin();}
@@ -1287,7 +1287,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
   $('ml').querySelectorAll('[data-mlc]').forEach(b=>b.onchange=()=>{b.checked?marcados.add(b.dataset.mlc):marcados.delete(b.dataset.mlc);
     $('ml-compra-b').style.display=marcados.size>1?'':'none';$('ml-compra').innerHTML='';});
   $('ml-compra-b').style.display=marcados.size>1?'':'none';$('ml-compra-ir').onclick=mejorCompra;
-  $('ml').querySelectorAll('[data-mlh]').forEach(b=>b.onclick=()=>{const p=miLista[+b.dataset.mlh];abreHist(p.mejor.url,p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))),p.mejor.tienda,p.grupo);});
+  $('ml').querySelectorAll('[data-mlh]').forEach(b=>b.onclick=()=>{const p=miLista[+b.dataset.mlh];abreHist(p.mejor.url,p.nombre_grupo||tituloProducto(p.titulos.map(t=>({titulo:t}))),p.mejor.tienda,p.grupo,true,p.seg_id);});
   $('ml').querySelectorAll('[data-mlo]').forEach(b=>b.onclick=async()=>{const p=miLista[+b.dataset.mlo];
     await pideObjetivo([{grupo:p.objetivo_clave,titulo:p.mejor.titulo,deVigilada:true,precio:p.mejor.precio,objetivo_producto:p.objetivo_propio?p.objetivo:null}]);cargaMiLista();});}
 async function cargaSeg(){cargaMiLista();cargaRebajas();if(!$('s-id').value)pintaSin();const [l,h]=await Promise.all([api('seguimientos'),api('historico_vigiladas').catch(()=>({}))]);
@@ -1459,7 +1459,7 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
       <button type="button" class="sec mini graf-o" data-u="${esc(o.url)}" data-t="${esc(o.titulo)}" data-h="${esc(o.tienda)}" title="Historial de precio de esta oferta">📈</button><button type="button" class="sec mini quita" data-ids="${o.id}" title="Quitar solo esta oferta">✕</button></div>`).join('')}</details>`:''}</div>`).join('')
     :'<div class="card vacio-msg"><span class="em">🔔</span>No tienes avisos.<br>Cuando un producto de una búsqueda vigilada llegue a tu precio, aparecerá aquí.</div>';
   document.querySelectorAll('#av-lista .av').forEach(c=>{const d=c.querySelector('details');if(d&&abiertos.has(c.dataset.g))d.open=true;});
-  document.querySelectorAll('#av-lista .graf').forEach(g=>g.onclick=()=>{const a=l[+g.dataset.i];abreHist(a.url,a.nombre,a.tienda,(a.grupo||'').split('|')[1]);});
+  document.querySelectorAll('#av-lista .graf').forEach(g=>g.onclick=()=>{const a=l[+g.dataset.i];abreHist(a.url,a.nombre,a.tienda,(a.grupo||'').split('|')[1],true,a.seg_id);});
   document.querySelectorAll('#av-lista .obj-av').forEach(g=>g.onclick=async()=>{const a=l[+g.dataset.i];
     await pideObjetivo([{grupo:a.objetivo_clave,titulo:a.tituloTienda,deVigilada:true,precio:a.precio,objetivo_producto:a.objetivo_producto}]);cargaAvisos();});
   document.querySelectorAll('#av-lista .graf-o').forEach(g=>g.onclick=()=>abreHist(g.dataset.u,g.dataset.t,g.dataset.h));

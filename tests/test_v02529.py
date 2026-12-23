@@ -62,7 +62,8 @@ class WebsFueraDeLaLista(AvisoQueSube):
             seg = dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
             for x in res:
                 x.setdefault("grupo", "f:titan loco")
-            return seg, seguimiento._registra_avisos(c, seg, seguimiento.opciones_de(seg), "todos", res, 2e9)
+            with mock.patch.object(motor.cfg, "carga", return_value=[{"host": "mesa.es"}]):
+                return seg, seguimiento._registra_avisos(c, seg, seguimiento.opciones_de(seg), "todos", res, 2e9)
 
     def test_web_muy_por_debajo_de_tus_tiendas_no_avisa(self):
         _, n = self._registra([{"url": "m", "tienda": "mesa.es", "titulo": "Titan loco", "precio": 38.21},
@@ -81,6 +82,19 @@ class WebsFueraDeLaLista(AvisoQueSube):
         with mock.patch.object(seguimiento.notifica, "envia") as e:
             seguimiento._envia_avisos(seg, [w], 2e9)
         e.assert_not_called()
+
+    def test_una_web_de_fuera_ya_vista_no_sirve_de_referencia(self):
+        sid = seguimiento.guarda({"consulta": "titan loco", "pmax": 39})
+        with bd.conecta() as c:
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,?,?,?,?,?,0,?,0)",
+                      (2e9 - 10, "titan loco", "falsa-vieja.com", "Titan loco", "fv", 29, sid))
+            seg = dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
+            seg["ultima"] = 2e9
+            res = [{"url": "m", "tienda": "mesa.es", "titulo": "Titan loco", "precio": 38.21, "grupo": "f:titan loco"},
+                   {"url": "f", "tienda": "falsa.com", "titulo": "Titan loco", "precio": 30, "origen": "web", "grupo": "f:titan loco"}]
+            with mock.patch.object(motor.cfg, "carga", return_value=[{"host": "mesa.es"}]),                  mock.patch.object(motor, "grupos", side_effect=lambda ts, *a, **k: [{"grupo": "f:titan loco"} for _ in ts]):
+                n = seguimiento._registra_avisos(c, seg, seguimiento.opciones_de(seg), "todos", res, 2e9)
+        self.assertEqual([x["url"] for x in n], ["m"])
 
     def test_sin_tiendas_tuyas_con_el_juego_avisa_con_advertencia(self):
         _, n = self._registra([{"url": "w", "tienda": "otra.es", "titulo": "Titan loco", "precio": 30, "origen": "web"}])
@@ -103,6 +117,19 @@ class PlantillaConTildes(unittest.TestCase):
         self.assertEqual(u, "https://www.milanuncios.com/anuncios/La-Tirania-de-Craneo-Rojo.htm?orden=baratos")
         u.encode("ascii")
         self.assertEqual(tiendas.url_busqueda("https://x/?q={q}", "Titán"), "https://x/?q=Tit%C3%A1n")
+
+
+class HistorialDeLaVigilada(AvisoQueSube):
+    def test_sin_lo_que_descarta(self):
+        from buscatron import web
+        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "excluir": "inserto", "pmin": 20})
+        with bd.conecta() as c:
+            for t, p in (("El Destino de la Comunidad", 59.28), ("Inserto compatible con El Destino de la Comunidad", 10.16)):
+                c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(1,'x','t.es',?,?,?,0,NULL,0)", (t, t, p))
+        g = "f:destino de la comunidad"
+        self.assertEqual(min(p["precio"] for p in motor.historial_producto(g)["puntos"]), 10.16)
+        self.assertEqual(min(p["precio"] for p in motor.historial_producto(g, web._filtro_vigilada(str(sid)))["puntos"]), 59.28)
+        self.assertIsNone(web._filtro_vigilada("no"))
 
 
 if __name__ == "__main__":

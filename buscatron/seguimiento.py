@@ -286,8 +286,9 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         por_grupo.setdefault(g["grupo"], {}).setdefault(v["tienda"], v["precio"])
     medianas = {g: statistics.median(p.values()) for g, p in por_grupo.items() if g and len(p) >= 3}
     # lo más barato de cada producto en TUS tiendas: una web desconocida muy por debajo suele ser una tienda falsa
-    webs = {x["tienda"] for x in res if x.get("origen") == "web"}
-    min_mio = {g: min(v for t, v in p.items() if t not in webs) for g, p in por_grupo.items() if any(t not in webs for t in p)}
+    # (solo tiendas de tu lista: una web de fuera vista en una revisión anterior no sirve de referencia)
+    mias = {_host(t["host"]) for t in motor.cfg.carga()}
+    min_mio = {g: min(v for t, v in p.items() if _host(t) in mias) for g, p in por_grupo.items() if any(_host(t) in mias for t in p)}
     for x in res:
         x["_ts"] = ts
         motivo = _motivo(c, seg, x)
