@@ -1,5 +1,4 @@
 """Envío de avisos por Telegram y correo (solo biblioteca estándar)."""
-import concurrent.futures
 import http.client
 import json
 import smtplib
@@ -12,7 +11,7 @@ from email.message import EmailMessage
 from . import ajustes
 
 
-LIMITE_TELEGRAM = 120     # segundos, como mucho, para mandar un mensaje (con sus reintentos)
+LIMITE_TELEGRAM = 120     # segundos para mandar un mensaje con sus reintentos (aprox.: cada envío puede tardar hasta 20 s más)
 CANALES = ("telegram", "correo")       # por dónde se puede avisar, además de la pestaña Avisos
 MAX_TELEGRAM = 4000        # Telegram rechaza los mensajes de más de 4096 caracteres
 
@@ -35,21 +34,12 @@ def trocea(texto, n=MAX_TELEGRAM):
     return trozos + [actual] if actual else trozos
 
 
-def _manda(url, datos, espera):
-    with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=espera) as r:
-        return json.load(r)
-
-
 def _envia_trozo(url, datos, queda):
-    """Un envío a Telegram que no dura más de `queda` segundos en total (el tiempo límite de urllib es por cada lectura,
-    y la resolución del nombre no lo tiene): si se pasa, TimeoutError y la revisión sigue."""
-    ex = concurrent.futures.ThreadPoolExecutor(1)
-    try:
-        return ex.submit(_manda, url, datos, min(20, queda)).result(timeout=queda)
-    except concurrent.futures.TimeoutError:
-        raise TimeoutError("Telegram no responde a tiempo") from None
-    finally:
-        ex.shutdown(wait=False)
+    """Un envío a Telegram. El tiempo límite de urllib es por cada espera de la conexión (no por el envío entero): por eso
+    el límite del mensaje es aproximado. Se deja así a propósito: cortar un envío en marcha no lo para, puede llegar igual
+    y la siguiente revisión lo repetiría."""
+    with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=min(20, queda)) as r:
+        return json.load(r)
 
 
 def telegram(texto, a=None):
@@ -57,7 +47,7 @@ def telegram(texto, a=None):
     if not (a["telegram_token"] and a["telegram_chat"]):
         raise ValueError("falta el token o el chat de Telegram")
     url = f"https://api.telegram.org/bot{a['telegram_token']}/sendMessage"
-    fin = time.monotonic() + LIMITE_TELEGRAM     # todo el mensaje, esperas y envíos: la revisión no se para más que esto
+    fin = time.monotonic() + LIMITE_TELEGRAM     # todo el mensaje, esperas y envíos (ver _envia_trozo)
     for i, trozo in enumerate(trocea(texto)):
         datos = urllib.parse.urlencode({"chat_id": a["telegram_chat"], "text": trozo,
                                         "disable_web_page_preview": "true"}).encode()
@@ -131,9 +121,10 @@ def correo(asunto, texto, a=None):
 
 
 def envia(canales, asunto, texto):
-    """Envía por los canales pedidos ('telegram', 'correo'). Devuelve {canal: error|None}."""
+    """Envía por los canales pedidos que existen (CANALES: 'telegram', 'correo'; el resto se ignora). Devuelve
+    {canal: error|None}."""
     informe = {}
-    for c in canales:
+    for c in (k for k in canales if k in CANALES):
         try:
             if c == "telegram":
                 telegram(f"{asunto}\n\n{texto}")

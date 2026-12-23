@@ -880,14 +880,15 @@ class OctavaRevision(RevisionIndependiente):
         n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 70}], 100)
         self.assertEqual([x.get("_reenvio") for x in n], [None])
 
-    def test_un_pendiente_sin_canal_no_gasta_peticiones(self):
+    def test_un_pendiente_sin_canal_lee_su_ficha_al_final(self):
         sid, seg = self._vig()                                        # sin Telegram ni correo
         self._pon_aviso(sid, 30, pendiente=1)
+        res = [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 45}, {"url": "nueva", "tienda": "a.es", "titulo": "X", "precio": 35}]
         leidas = []
-        with mock.patch.object(motor, "buscar", return_value=([{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 45}], {"a.es": {}})), \
+        with mock.patch.object(motor, "buscar", return_value=([dict(x) for x in res], {"a.es": {}})), \
              mock.patch.object(motor, "ficha", side_effect=lambda y, l: leidas.append(y["url"]) or {"idioma": None, "agotado": None, "preventa": None}):
             seguimiento.revisa(sid, enviar=False)
-        self.assertEqual(leidas, [])
+        self.assertEqual(leidas, ["nueva", "u"])                      # lo nuevo, antes; el pendiente, con las plazas que quedan
 
     def test_telegram_corta_al_llegar_al_limite(self):
         from buscatron import notifica
@@ -907,20 +908,52 @@ class OctavaRevision(RevisionIndependiente):
                 notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
         self.assertEqual((reloj[0], len(llamadas)), (70, 3))          # una espera de 70 s; la segunda (140 s) ya no cabe
 
-    def test_un_envio_colgado_no_pasa_del_limite(self):
+    def test_cada_envio_lleva_su_tiempo_limite(self):
+        # v0.25.53: sin hilos aparte (un envío abandonado podía llegar igual y repetirse); el tiempo de urllib, lo que quede
         from buscatron import notifica
-        import threading
-        suelta = threading.Event()
-        with mock.patch.object(notifica, "_manda", lambda *a: suelta.wait(5) or {"ok": True}):
-            t0 = time.monotonic()
-            with self.assertRaises(TimeoutError):
-                notifica._envia_trozo("u", b"", 0.3)
-            self.assertLess(time.monotonic() - t0, 2)
-        suelta.set()
+        visto = []
 
-    def test_papelerias_y_tarot_no_son_webs_de_juegos_por_su_nombre(self):
-        for tienda in ("papelcartas.es", "cartasdeamor.com"):
-            self.assertFalse(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), tienda)
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}'
+        with mock.patch.object(notifica.urllib.request, "urlopen", lambda req, timeout: visto.append(timeout) or R()):
+            notifica._envia_trozo("https://api.telegram.org/x", b"", 7)
+            notifica._envia_trozo("https://api.telegram.org/x", b"", 90)
+        self.assertEqual(visto, [7, 20])
+
+    def test_webs_de_cartas_y_dados_por_su_nombre(self):
+        for tienda, sale in (("papelcartas.es", False), ("cuidadosdelapiel.es", False), ("dadosycubitos.es", True),
+                             ("cartas-y-dados.es", True), ("lacasadelosdados.es", True)):
+            self.assertEqual(bool(motor.JUEGO_WEB.search(tienda)), sale, tienda)
+
+
+
+class NovenaRevision(OctavaRevision):
+    """v0.25.53: lo que encontró la revisión de código de v0.25.52."""
+
+    def test_sin_token_no_cuenta_como_que_te_llego(self):
+        sid, seg = self._vig_tg()
+        x = {"url": "u", "tienda": "a.es", "titulo": "X"}
+        self._envia(seg, _revisa_con(sid, seg, [dict(x, precio=30)], 100), 100, ok=False)     # a 30: no llega
+        n = _revisa_con(sid, seg, [dict(x, precio=20)], 200)                                  # reintento a 20…
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "falta el token o el chat de Telegram"}):
+            seguimiento._envia_avisos(seg, n, 200)                                            # …sin token: no llegó
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT pendiente, avisado FROM avisos").fetchone()[:], (0, 30))   # no se reintenta, ni se da por avisado a 20
+
+    def test_lo_resumido_en_y_n_productos_mas_no_cuenta_como_que_te_llego(self):
+        sid, seg = self._vig_tg()
+        res = [{"url": f"u{i}", "tienda": "a.es", "titulo": f"Juego {i} titan loco", "precio": 20 + i, "grupo": f"g{i}"} for i in range(12)]
+        n = _revisa_con(sid, seg, res, 100)
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "sin red"}):
+            seguimiento._envia_avisos(seg, n, 100)
+        res = [dict(x, precio=x["precio"] - 5) for x in res]          # reintento, más baratos
+        n = _revisa_con(sid, seg, res, 200)
+        self._envia(seg, n, 200, ok=True)
+        with bd.conecta() as c:
+            avisados = sorted(r[0] for r in c.execute("SELECT avisado FROM avisos WHERE oculto=0"))
+        self.assertEqual(avisados, sorted([15 + i for i in range(10)] + [30, 31]))   # los 10 del mensaje, a su precio; los 2 resumidos, no
 
 
 if __name__ == "__main__":

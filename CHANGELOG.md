@@ -3,13 +3,22 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.53] - 2026-12-23
+
+### Corregido (novena revisión de código)
+- Telegram vuelve a enviar sin hilos aparte: cortar un envío en marcha no lo paraba (podía llegar igual y repetirse en la siguiente revisión) y retrasaba el cierre de BuscaTron. El límite del mensaje queda en unos 2 minutos (cada envío puede tardar hasta 20 s más).
+- Un aviso solo cuenta como «te llegó» si llegó por algún canal y salió en el mensaje: sin token de Telegram ya no se da por avisado (ni se reintenta en bucle), y los que van resumidos en «… y N productos más» no cambian su precio avisado.
+- Los avisos pendientes sin canal vuelven a la cola de fichas (al final): no se deciden solo con lo que dice el listado.
+- Webs de cartas y dados por su nombre: también al principio o tras un guion («dadosycubitos», «cartas-y-dados», «lacasadelosdados»).
+- La lista de canales válidos vive en notifica.envia.
+
 ## [0.25.52] - 2026-12-23
 
 ### Corregido (octava revisión de código)
 - Al enviarse un aviso (también un reintento), «avisado» pasa a ser el precio con el que te llegó: si un aviso pendiente de 30 € te llegaba al final a 20 €, después podía avisarte «de nuevo» a 25 €.
 - Un aviso pendiente que ya no vale se quita y deja paso al aviso de hoy, si lo hay (antes había que esperar a la revisión siguiente).
-- Los avisos pendientes que no se pueden enviar (sin Telegram ni correo, o de una web de fuera) no hacen leer su ficha.
-- El límite de 2 minutos de Telegram es de verdad: cada envío va aparte y se corta al acabarse el tiempo (antes, un envío lento o colgado podía pasarse).
+- Los avisos pendientes que no se pueden enviar (sin Telegram ni correo, o de una web de fuera) no hacen leer su ficha (en la v0.25.53 vuelven, al final de la cola).
+- El límite de 2 minutos de Telegram se aplica también a lo que tarda cada envío (en la v0.25.53 se vuelve a un envío simple; ver arriba).
 - Webs de cartas y dados por su nombre solo tras «mundo», «tienda», «todo», «reino» o «club» (no «papelcartas» ni «cartasdeamor»).
 - La prueba de aviso usa los mismos canales que los avisos.
 
