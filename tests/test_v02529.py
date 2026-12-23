@@ -232,7 +232,8 @@ class Auditoria23(AvisoQueSube):
                 {"titulo": "Reloj Vantage", "precio": 50, "url": "https://w.es/r", "agotado": False, "tienda": "w.es"}]
         with mock.patch.object(motor.cfg, "carga", return_value=[]), mock.patch.object(abierta, "busca", return_value=(webs, None)),              mock.patch.object(motor, "corrige_stock"):
             res, _ = motor.buscar("vantage", abierta=True, hosts=[])
-        self.assertEqual([x["url"] for x in res], ["https://w.es/j"])
+        # solo lo que seguro no es un juego (zapatillas…); el resto se queda, como en tus tiendas especializadas (v0.25.44)
+        self.assertEqual(sorted(x["url"] for x in res), ["https://w.es/j", "https://w.es/r"])
 
 
 class Auditoria23b(AvisoQueSube):
@@ -293,6 +294,132 @@ class BusquedaRepetida(unittest.TestCase):
         self.assertNotEqual(a, c)
         self.assertEqual(sorted(llamadas), ["otra", "titan"])
         self.assertNotIn("firma", web.estado_trabajo(a["trabajo"]))
+
+
+class RevisionIndependiente(AvisoQueSube):
+    """v0.25.44: lo que encontró la revisión de código de v0.25.29 a v0.25.43."""
+
+    def _vig(self, **k):
+        sid = seguimiento.guarda({"consulta": "titan loco", "pmax": 39, **k})
+        with bd.conecta() as c:
+            return sid, dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
+
+    def _pon_aviso(self, sid, precio, motivo="cuesta 30,00 €, por debajo de tu objetivo de 39,00 €"):
+        with bd.conecta() as c:
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'a.es','X','u',?,?)", (sid, precio, motivo))
+
+    def _fila(self):
+        with bd.conecta() as c:
+            return c.execute("SELECT precio, avisado, motivo FROM avisos").fetchone()
+
+    def _limpia(self, sid, seg, precio, **x):
+        seguimiento.limpia_avisos(sid, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio, **x}], {"a.es": {}}, seg, 100)
+
+    def _nuevo(self, sid, precio):
+        with bd.conecta() as c:
+            return seguimiento._apunta_aviso(c, sid, {"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio}, 200)
+
+    def test_sube_y_vuelve_al_precio_avisado_no_se_reenvia(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30)
+        self._limpia(sid, seg, 32)
+        self.assertEqual(tuple(self._fila())[:2], (32, 30))          # dice el de ahora y recuerda a cuánto se avisó
+        self._limpia(sid, seg, 30)                                    # vuelve a 30: el aviso lo dice…
+        self.assertEqual(tuple(self._fila())[:2], (30, 30))
+        self.assertFalse(self._nuevo(sid, 30))                        # …pero no se avisa otra vez
+        self._limpia(sid, seg, 32)
+        self.assertFalse(self._nuevo(sid, 31))                        # ni a 31 (ya se avisó a 30)
+        self._limpia(sid, seg, 28)                                    # baja de lo avisado: el aviso viejo no se toca…
+        self.assertEqual(self._fila()["precio"], 32)
+        self.assertTrue(self._nuevo(sid, 28))                         # …y sale uno nuevo
+
+    def test_vuelve_a_estar_disponible_sigue_al_subir(self):
+        sid, seg = self._vig(pmax="")
+        seg["pmax"] = None
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
+        self._limpia(sid, seg, 31)
+        self.assertEqual(self._fila()["motivo"], "vuelve a estar disponible a 31,00 €")
+
+    def test_lo_visto_en_esta_revision_no_cuenta_como_antes(self):
+        sid, seg = self._vig(pmax="", bajo_historico="15")
+        seg["pmax"] = None
+        with bd.conecta() as c:
+            for i, p in enumerate((80, 80, 80, 80)):                  # su precio habitual: 80
+                c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,?,?,?,?,?,0,?,0)",
+                          (i, "x", "a.es", "X", "u", p, sid))
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(150,'x','a.es','X','u',66,0,?,0)", (sid,))
+        self._pon_aviso(sid, 60, "un 25 % más barato que su precio habitual (80,00 €)")
+        self._limpia(sid, seg, 66)                                    # la revisión empezó en 100: el 66 guardado en 150 no es «antes»
+        self.assertIn("80,00", self._fila()["motivo"])
+
+    def test_conserva_advertencias_y_pone_al_dia_lo_pegado(self):
+        sid, seg = self._vig()
+        raro = "⚠️ 45 % más barato que en tus demás tiendas (60,00 €): puede ser un chollo o un error, compruébalo"
+        self._pon_aviso(sid, 30, f"cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · {raro} · precio pegado a mano hace 30 h, sin comprobar en directo")
+        self._limpia(sid, seg, 33, importado=time.time() - 3600)
+        m = self._fila()["motivo"]
+        self.assertIn(raro, m)
+        self.assertIn("precio pegado a mano hace 1 h", m)
+        self.assertNotIn("hace 30 h", m)
+
+    def test_una_preventa_barata_no_es_la_referencia(self):
+        with mock.patch.object(motor.cfg, "carga", return_value=[{"host": "mesa.es"}, {"host": "pre.es"}]):
+            sid, seg = self._vig(pmax="50")
+            res = [{"url": "m", "tienda": "mesa.es", "titulo": "Titan loco", "precio": 45, "grupo": "g"},
+                   {"url": "p", "tienda": "pre.es", "titulo": "Titan loco", "precio": 30, "preventa": True, "grupo": "g"},
+                   {"url": "f", "tienda": "falsa.com", "titulo": "Titan loco", "precio": 28, "origen": "web", "grupo": "g"}]
+            with bd.conecta() as c:
+                n = seguimiento._registra_avisos(c, seg, dict(seguimiento.opciones_de(seg), preventas=True), "todos", res, 2e9)
+        self.assertNotIn("f", [x["url"] for x in n])                 # 28 frente a 45 (no frente a la preventa de 30): sospechosa
+
+    def test_telegram_no_reintenta_un_400(self):
+        from buscatron import notifica
+        import urllib.error
+        llamadas = []
+
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}'
+
+        def abre(req, timeout=0):
+            llamadas.append(1)
+            if len(llamadas) == 2:
+                raise urllib.error.HTTPError("u", 400, "Bad Request", {}, None)
+            return R()
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep"):
+            with self.assertRaises(urllib.error.HTTPError):
+                notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertEqual(len(llamadas), 2)
+
+    def test_una_busqueda_colgada_no_atrapa_las_nuevas(self):
+        from buscatron import web
+        with web._cerrojo_trabajos:
+            web.TRABAJOS["viejo"] = {"estado": "buscando", "ts": time.time() - 300,
+                                     "firma": web.json.dumps({"q": "titan"}, sort_keys=True, ensure_ascii=False)}
+        with mock.patch.object(web, "busca", lambda c: {"resultados": []}), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
+            r = web.lanza_busqueda({"q": "titan", "asincrono": True})
+        self.assertNotEqual(r["trabajo"], "viejo")
+        with web._cerrojo_trabajos:
+            web.TRABAJOS.pop("viejo", None)
+
+    def test_una_ficha_que_responde_borra_los_rechazos(self):
+        motor._rechazos.clear()
+        motor._caidas.clear()
+        respuestas = iter([(403, ""), (200, "<html></html>"), (403, "")])
+        with mock.patch.object(motor.fetch, "get", lambda *a, **k: next(respuestas)):
+            for u in ("https://t.es/a", "https://t.es/b", "https://t.es/c"):
+                motor.ficha({"url": u, "tienda": "t.es"}, [{"host": "t.es"}])
+        self.assertEqual(motor.caida_hasta("t.es"), 0)               # 403, bien, 403: no son dos seguidos
+        motor._rechazos.clear()
+
+    def test_el_precio_de_la_grafica_dice_de_cuando_es(self):
+        from buscatron import historico
+        import datetime
+        hoy = datetime.date(2026, 12, 23)
+        d = {"minimo": 30, "maximo": 50, "actual": 45, "ts": time.mktime((2026, 11, 15, 12, 0, 0, 0, 0, -1))}
+        self.assertTrue(any(f.startswith("El 15/11, cuando leíste la gráfica, 45,00 €") for f in historico.frases(d, hoy)))
+        self.assertTrue(any(f.startswith("Ahora 45,00 €") for f in historico.frases({**d, "ts": None}, hoy)))
 
 
 if __name__ == "__main__":

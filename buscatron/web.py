@@ -131,6 +131,9 @@ def recoge_compartido():
     return d if d and time.time() - d.get("ts", 0) < 600 else {}
 
 
+JUNTAR_SEGUNDOS = 60      # una búsqueda igual en este tiempo es el reintento de la página; más tarde, una búsqueda nueva
+
+
 def lanza_busqueda(c):
     """Empieza una búsqueda en segundo plano y devuelve su número al instante. La página la consulta con
     /api/trabajo: así, si el móvil corta la conexión (pantalla bloqueada, otra app, recarga), la búsqueda sigue."""
@@ -141,7 +144,8 @@ def lanza_busqueda(c):
         for k in [k for k, v in TRABAJOS.items() if ahora - v["ts"] > VIDA_TRABAJO]:
             del TRABAJOS[k]
         # La misma búsqueda ya en marcha (la página la reintenta si se pierde la respuesta): se sigue esa, no se lanza otra
-        ya = next((k for k, v in TRABAJOS.items() if v.get("firma") == firma and v["estado"] == "buscando"), None)
+        ya = next((k for k, v in TRABAJOS.items() if v.get("firma") == firma and v["estado"] == "buscando"
+                   and ahora - v["ts"] < JUNTAR_SEGUNDOS), None)
         if ya:
             return {"trabajo": ya}
         TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "firma": firma}

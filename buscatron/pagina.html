@@ -438,7 +438,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
         <div><label for="s-pmin">Precio mínimo (€)</label><input type="number" id="s-pmin" inputmode="decimal" step="0.01" min="0"></div>
         <div><label for="s-pmax">Precio máximo (€)</label><input type="number" id="s-pmax" inputmode="decimal" step="0.01" min="0"></div>
         <div><label for="s-objetivo">Avisarme si cuesta como mucho (€)</label><input type="number" id="s-objetivo" inputmode="decimal" step="0.01" min="0" placeholder="vacío = el precio máximo"></div>
-        <div><label for="s-hist">… o si está este % por debajo de su precio habitual (nunca por encima de tu objetivo)</label><input type="number" id="s-hist" inputmode="numeric" min="0" max="90" placeholder="15"></div>
+        <div><label for="s-hist">… o si está este % por debajo de su precio habitual (solo si no pones objetivo ni precio máximo)</label><input type="number" id="s-hist" inputmode="numeric" min="0" max="90" placeholder="15"></div>
         <div><label for="s-horas">Revisar sola cada (horas)</label><input type="number" id="s-horas" inputmode="decimal" step="0.25" min="0.25" value="12"></div>
       </div>
       <label class="sw"><input type="checkbox" id="s-sinag" checked> Ocultar los agotados</label>
@@ -591,11 +591,13 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const euro=n=>Number(n).toFixed(2).replace('.',',')+' €';
 const fecha=t=>t?new Date(t*1000).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'nunca';
-// Si se pierde la conexión se reintenta una vez, salvo lo que no se puede repetir sin efecto: guardar una vigilada nueva
-// (saldría dos veces) o el mensaje de prueba (llegaría dos veces). Una búsqueda repetida la junta el servidor con la que ya va.
-const SIN_REINTENTO=new Set(['seguimientos','prueba_aviso','servicio']);
+// Si se pierde la conexión se reintenta una vez, salvo lo que no se puede repetir sin efecto: crear una vigilada (saldría dos
+// veces), el mensaje de prueba (llegaría dos veces) o reiniciar. Entonces se devuelve un error, como cualquier otro, para que
+// la página lo diga. Una búsqueda repetida la junta el servidor con la que ya va; revisar o borrar dos veces da igual.
+const sinReintento=(ruta,c)=>c!==undefined&&(ruta==='prueba_aviso'||ruta==='servicio'||(ruta==='seguimientos'&&(c.accion||'guardar')==='guardar'&&!c.id));
 const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefined?{}:{method:'POST',body:JSON.stringify(cuerpo)});
-  let r;try{r=await pide();}catch(e){if(cuerpo!==undefined&&SIN_REINTENTO.has(ruta))throw e;await new Promise(z=>setTimeout(z,1200));r=await pide();}
+  let r;try{r=await pide();}catch(e){if(sinReintento(ruta,cuerpo))return {error:'No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo'};
+    await new Promise(z=>setTimeout(z,1200));r=await pide();}
   try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`};}};
 let tiendas=[],segs=[],tt;
 function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('v'),2600);}
@@ -834,8 +836,6 @@ const esperaMs=ms=>new Promise(r=>setTimeout(r,ms));
 let buscando=null;
 // Medido el 17/11 con 70 tiendas: ~100 s las que se leen directamente; las que necesitan Chrome alargan la búsqueda.
 // Abre cada tienda «solo enlace» con tu búsqueda en su pestaña. El navegador deja abrir una sola pestaña por clic salvo
-// que permitas las ventanas emergentes de BuscaTron: si bloquea alguna, se dice cómo permitirlas
-// Abre cada tienda «solo enlace» con tu búsqueda en su pestaña. El navegador deja abrir una sola pestaña por clic salvo
 // que permitas las ventanas emergentes de BuscaTron. No todos dicen si han bloqueado alguna, así que se explica siempre
 function abreTodas(urls){let bloq=0;urls.forEach(u=>{const w=window.open(u,'_blank');if(w)w.opener=null;else bloq++;});
   aviso(`Abriendo ${urls.length} tiendas`);
@@ -948,7 +948,7 @@ function tarjetaRef(p,i){const a=p.amazon,q=encodeURIComponent(p.titulo);
   const pegar=p.clave?`<button type="button" data-vpega="${i}">🔗 ${a?'Pegar el enlace correcto':'Pegar su enlace de Amazon'}</button>`
     :'<span class="mut">Para vincularlo a mano, reinicia BuscaTron (🆕 arriba).</span>';
   const vinc=p.vinculado?`<div class="l">🔗 Vinculado a mano · <a href="#" data-vquita="${i}">quitar el vínculo</a></div>`:'';
-  const amz=a?`<div class="amz">${a.n?`<div class="l">En Amazon: <b>${euro(a.actual)}</b> ahora · lo más barato visto <b>${euro(a.minimo)}</b>${a.maximo>a.minimo?` · lo más caro ${euro(a.maximo)}`:''} · ${a.n} precio${a.n===1?'':'s'} desde el ${fecha(a.desde).split(',')[0]}</div>
+  const amz=a?`<div class="amz">${a.n?`<div class="l">En Amazon: <b>${euro(a.actual)}</b> ${a.visto?'visto '+relativo(a.visto):'ahora'} · lo más barato visto <b>${euro(a.minimo)}</b>${a.maximo>a.minimo?` · lo más caro ${euro(a.maximo)}`:''} · ${a.n} precio${a.n===1?'':'s'} desde el ${fecha(a.desde).split(',')[0]}</div>
       <div class="meta">${veredicto(p,a)}${otro?'<span class="tag ko">Esa ficha de Amazon no está en castellano</span>':''}</div>`
       :`<div class="l">BuscaTron todavía no tiene precios suyos: mira su histórico en camelcamelcamel o Keepa.</div>`}${a.camel?camelHtml(a.camel):''}${vinc}
       ${p.tienda==='www.amazon.es'&&p.url===a.url?'':`<div class="l">Es «<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.titulo||a.asin)}</a>»</div>`}
@@ -1300,7 +1300,7 @@ function histAmzResumen(s){const it=histAmz[s.id]||[];if(!it.length)return '';
   const mn=it.reduce((a,b)=>b.minimo<a.minimo?b:a),mx=it.reduce((a,b)=>b.maximo>a.maximo?b:a),corto=t=>esc(t.length>38?t.slice(0,38)+'…':t);
   return `<div class="l hist-amz">📈 <b>Histórico en Amazon</b> (${it.length} producto${it.length===1?'':'s'} con historial): mínimo más bajo <b>${euro(mn.minimo)}</b> (${corto(mn.titulo)}${mn.fecha_minimo?', '+fechaCorta(mn.fecha_minimo):''}) · máximo más alto <b>${euro(mx.maximo)}</b> (${corto(mx.titulo)}${mx.fecha_maximo?', '+fechaCorta(mx.fecha_maximo):''})</div>`;}
 function histAmzLista(s){const it=histAmz[s.id]||[];if(!it.length)return '';
-  return `<div class="l" style="margin-top:6px"><b>Histórico de Amazon, producto a producto</b></div>`+it.map(x=>`<div class="l">${esc(x.titulo)}: mín <b>${euro(x.minimo)}</b>${x.fecha_minimo?` (${fechaCorta(x.fecha_minimo)})`:''} · máx <b>${euro(x.maximo)}</b>${x.fecha_maximo?` (${fechaCorta(x.fecha_maximo)})`:''}${x.actual!=null?` · hoy ${euro(x.actual)}`:''}</div>`).join('');}
+  return `<div class="l" style="margin-top:6px"><b>Histórico de Amazon, producto a producto</b></div>`+it.map(x=>`<div class="l">${esc(x.titulo)}: mín <b>${euro(x.minimo)}</b>${x.fecha_minimo?` (${fechaCorta(x.fecha_minimo)})`:''} · máx <b>${euro(x.maximo)}</b>${x.fecha_maximo?` (${fechaCorta(x.fecha_maximo)})`:''}${x.actual!=null?` · ${x.leido&&new Date(x.leido*1000).toDateString()!==new Date().toDateString()?'el '+new Date(x.leido*1000).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})+' (al leer la gráfica)':'hoy'} ${euro(x.actual)}`:''}</div>`).join('');}
 const ORDEN_SEG={creacion:'Orden en que las creaste',recientes:'Las últimas creadas primero',nombre:'Nombre: de la A a la Z',activas:'Activas primero, luego en pausa',proxima:'La próxima en revisarse primero',revisada:'Las que llevan más sin revisarse primero'};
 let ordenSeg='creacion';try{const o=localStorage.getItem('bt-orden-seg');if(o in ORDEN_SEG)ordenSeg=o;}catch(e){}
 function ordenaSegs(l,modo){const az=(a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base',numeric:true}),c=[...l];
@@ -1382,10 +1382,13 @@ async function pausa(id){const s=segs.find(x=>x.id===id);const l=await api('segu
   if(l.error){aviso(l.error);return;}pintaSeg(l);
   aviso(s.activo?'En pausa: no se revisará sola hasta que la reanudes (no se borra nada)'
     :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min) y luego cada ${s.cada_horas} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
-async function borraSeg(id){if(confirm('¿Dejar de vigilar esta búsqueda? Se borran también sus avisos; el historial de precios se conserva.'))pintaSeg(await api('seguimientos',{accion:'borrar',id}));}
+async function borraSeg(id){if(!confirm('¿Dejar de vigilar esta búsqueda? Se borran también sus avisos; el historial de precios se conserva.'))return;
+  let l;try{l=await api('seguimientos',{accion:'borrar',id});}catch(e){l={error:'No se pudo conectar con BuscaTron'};}
+  if(!Array.isArray(l)){aviso((l&&l.error)||'No se pudo borrar');return;}pintaSeg(l);}
 async function revisa(id,b){setTimeout(sigueProgreso,800);esperando[id]=(segs.find(x=>x.id===id)||{}).ultima||0;
   b.disabled=true;b.textContent='Buscando… (unos minutos)';
-  const r=await api('seguimientos',{accion:'revisar',id});if(r&&r.error){delete esperando[id];aviso(r.error);}
+  let r;try{r=await api('seguimientos',{accion:'revisar',id});}catch(e){r={error:'No se pudo conectar con BuscaTron: vuelve a pulsar «Buscar ahora»'};}
+  if(r&&r.error){delete esperando[id];aviso(r.error);}
   pintaSeg(Array.isArray(r)?r:segs);}
 
 /* avisos */

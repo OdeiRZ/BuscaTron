@@ -2,6 +2,7 @@
 import json
 import smtplib
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from email.message import EmailMessage
@@ -40,15 +41,23 @@ def telegram(texto, a=None):
                                         "disable_web_page_preview": "true"}).encode()
         # Si ya salió algún trozo, el que falla se reintenta: si no, la siguiente revisión reenviaba el mensaje entero
         for intento in range(3 if i else 1):
+            ultimo = intento == (2 if i else 0)
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=20) as r:
-                    if not json.load(r).get("ok"):
-                        raise RuntimeError("Telegram rechazó el mensaje")
-                break
-            except Exception:
-                if intento == (2 if i else 0):
+                    respuesta = json.load(r)
+            except urllib.error.HTTPError as e:
+                if (e.code != 429 and e.code < 500) or ultimo:
+                    raise                  # 400, 401, 403…: repetirlo da lo mismo
+                time.sleep(3)
+                continue
+            except OSError:                # sin red o sin respuesta: pasajero
+                if ultimo:
                     raise
                 time.sleep(3)
+                continue
+            if not respuesta.get("ok"):
+                raise RuntimeError("Telegram rechazó el mensaje")
+            break
 
 
 def detectar_chat(a=None):

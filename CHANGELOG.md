@@ -3,6 +3,21 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.44] - 2026-12-23
+
+### Corregido (revisión de código de v0.25.29 a v0.25.43)
+- Un aviso cuya oferta subía de precio pasaba a guardar el precio nuevo como si fuera el avisado: si después volvía a bajar al precio ya avisado, te llegaba otra vez por Telegram. Ahora se recuerda a qué precio se avisó: volver a él no repite el aviso; bajar de él, sí (es un aviso nuevo). El aviso también se pone al día cuando el precio vuelve a bajar.
+- Al poner al día un aviso, lo que la propia revisión acababa de guardar contaba como «visto antes»: un «vuelve a estar disponible» o un «% más barato que su precio habitual» se borraba en cuanto subía un poco. Ahora se compara con lo visto antes de la revisión, y un «vuelve a estar disponible» sigue mientras haya stock.
+- Al poner al día un aviso se perdían sus advertencias de «precio raro» y de «pegado a mano»: ahora se conservan (lo pegado, con su edad nueva).
+- Si se cortaba la conexión al pulsar «Buscar ahora», borrar o guardar una vigilada, el botón se quedaba en «Buscando…» sin decir nada: ahora avisa del fallo. Solo no se reintenta crear una vigilada nueva, la prueba de aviso y reiniciar.
+- La búsqueda abierta descartaba casi todo en las búsquedas de una sola palabra («Wingspan (Español)» no dice «juego»): ahora solo se quita lo que seguro no es un juego, como en tus tiendas.
+- La referencia para detectar una web sospechosa ya no cuenta las preventas (una preventa barata dejaba pasar una tienda falsa).
+- Telegram solo reintenta un trozo cuando el fallo es pasajero (sin red, 429, 5xx), no ante un 400.
+- Una búsqueda colgada ya no atrapa las nuevas iguales: solo se junta la que se repite en el mismo minuto.
+- Una ficha que responde bien borra la cuenta de rechazos de su tienda: dos 403 sueltos en una revisión ya no la ponen en espera.
+- El histórico de Amazon decía «hoy 44,99 €» y «Ahora 44,99 €» con el precio de cuando leíste la gráfica (15/11): ahora dice de cuándo es. «En Amazon: X» dice cuándo se vio.
+- El texto del 15 % dice lo que hace: solo cuenta si no pones objetivo ni precio máximo.
+
 ## [0.25.43] - 2026-12-23
 
 ### Corregido (auditoría del 23/12)

@@ -387,7 +387,9 @@ def frases(d, hoy=None, aviso=True):
         out.append(f"Precio medio: {e(d['media'])}.")
     if act is not None and mn:
         extra = round(100 * (act / mn - 1))
-        out.append(f"Ahora {e(act)}: " + ("está en su mínimo histórico." if act <= mn * 1.005 else f"un {extra} % por encima de su mínimo" +
+        leida = datetime.date.fromtimestamp(d["ts"]) if d.get("ts") else None
+        cuando = "Ahora" if not leida or leida >= hoy else f"El {leida.strftime('%d/%m')}, cuando leíste la gráfica,"
+        out.append(f"{cuando} {e(act)}: " + ("está en su mínimo histórico." if act <= mn * 1.005 else f"un {extra} % por encima de su mínimo" +
                    (f" y al {round(100 * (act - mn) / (mx - mn))} % del recorrido hasta su máximo." if mx and mx > mn else ".")))
     if d.get("fecha_minimo"):
         f = datetime.date.fromisoformat(d["fecha_minimo"])

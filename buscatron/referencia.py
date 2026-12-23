@@ -280,7 +280,8 @@ def por_vigilada():
                 continue
             tit = next((t for t in sorted(titulos.get(a_, ()), key=len) if seguimiento.cumple(seg, t)), None)
             if tit:
-                items.append({"titulo": tit, "asin": a_, **{f: d.get(f) for f in ("minimo", "fecha_minimo", "maximo", "fecha_maximo", "actual")}})
+                items.append({"titulo": tit, "asin": a_, "leido": d.get("ts"),
+                              **{f: d.get(f) for f in ("minimo", "fecha_minimo", "maximo", "fecha_maximo", "actual")}})
         if items:
             out[seg["id"]] = sorted(items, key=lambda x: extract.normaliza(x["titulo"]))
     return out

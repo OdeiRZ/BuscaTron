@@ -395,6 +395,7 @@ def verifica_idioma(x, lista=None):
         registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:
         return None
+    _rechazos.pop(t.get("host") or x.get("tienda") or "", None)
     valor = extract.idioma_pagina(html)
     cod = extract.codigo_idioma(valor)
     with bd.conecta() as c:
@@ -436,6 +437,8 @@ def ficha(x, lista=None):
         st = None
     if st in (401, 403, 429):     # la ficha también cuenta: insistir contra un rechazo es lo que acaba en bloqueo
         registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
+    elif st == 200:
+        _rechazos.pop(t.get("host") or x.get("tienda") or "", None)
     if st != 200:                 # se recuerda el fallo un rato: si no, se pediría otra vez en cada búsqueda
         with bd.conecta() as c:
             c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) "     # el idioma ya leído se conserva
@@ -1115,8 +1118,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         items, info = web.busca(consulta, region=region, excluir_hosts=conocidos, castellano=(modo != "todos"), nav=nav)
         kept = 0
         for x in items:
-            n = extract.normaliza(x["titulo"])
-            if pasa(x) and not es_no_juego(x["titulo"]) and not (exige_juego(consulta) and not JUEGO.search(n)):    # como una generalista
+            if pasa(x) and not es_no_juego(x["titulo"]):        # zapatillas, figuras…: como en tus tiendas
                 x["origen"], x["tipo"] = "web", tipo_de(x["titulo"])
                 res.append(x)
                 kept += 1

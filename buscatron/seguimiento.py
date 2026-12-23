@@ -178,10 +178,13 @@ def vacia_avisos():
         c.execute("UPDATE avisos SET oculto=1")
 
 
-def limpia_avisos(seg_id, res, informe, seg=None):
+def limpia_avisos(seg_id, res, informe, seg=None, ts=None):
     """Retira los avisos que ya no cumplen la búsqueda (agotado, otro idioma, fuera de precio…).
     Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada.
-    Si la oferta sigue pero ha subido, el aviso pasa a decir su precio de ahora (o se quita si ya no cumple)."""
+    Si la oferta sigue pero ha cambiado de precio, el aviso dice el de ahora (o se quita si al subir ya no cumple). Se recuerda
+    a qué precio se avisó («avisado»): si vuelve a ese precio no se avisa otra vez; si baja de él, sí (es un aviso nuevo).
+    ts: cuándo empezó la revisión (lo que ella misma guardó no cuenta como «visto antes»)."""
+    ts = ts or time.time()
     vivas = {x["url"]: x for x in res}
     sin_respuesta = {h for h, i in informe.items() if i.get("caida") or {motor.NO_CONSULTADA, motor.ESPERA_CAPTCHA} & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
@@ -189,7 +192,7 @@ def limpia_avisos(seg_id, res, informe, seg=None):
     mias = {t["host"] for t in lista}
     manuales = {t["host"] for t in lista if t.get("manual") or motor.cfg.nunca(t["host"])}
     with bd.conecta() as c:
-        for r in c.execute("SELECT id, url, tienda, precio, motivo FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
+        for r in c.execute("SELECT id, url, tienda, precio, motivo, avisado FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
             if r["tienda"] in informe:
                 intocable = r["tienda"] in sin_respuesta
             elif r["tienda"] in mias:  # tienda tuya que no se consultó (bloqueada o desactivada): no se sabe nada nuevo
@@ -200,14 +203,23 @@ def limpia_avisos(seg_id, res, informe, seg=None):
                 intocable = True       # «solo enlace»: si ya no está, es que caducó lo pegado, no que haya cambiado
             if r["url"] not in vivas and not intocable:
                 c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
-            elif r["url"] in vivas and seg and vivas[r["url"]]["precio"] > r["precio"] + 0.005:
+            elif r["url"] in vivas and seg:
                 x = vivas[r["url"]]
-                motivo = _motivo(c, seg, {**x, "_ts": time.time()})
-                if motivo:
-                    motivo += "".join(" · " + a for a in (r["motivo"] or "").split(" · ")[1:]
-                                      if a == "idioma sin confirmar" or a == NO_VERIFICADA[3:])
-                    c.execute("UPDATE avisos SET precio=?, motivo=? WHERE id=?", (x["precio"], motivo, r["id"]))
-                else:
+                avisado = r["avisado"] if r["avisado"] is not None else r["precio"]
+                sube = x["precio"] > r["precio"] + 0.005
+                vuelve = x["precio"] < r["precio"] - 0.005 and x["precio"] >= avisado - 0.005    # baja, sin pasar de lo avisado
+                if not (sube or vuelve):
+                    continue           # igual, o por debajo de lo avisado: de eso se encarga el aviso nuevo
+                motivo = _motivo(c, seg, {**x, "_ts": ts})
+                partes = (r["motivo"] or "").split(" · ")
+                if not motivo and partes[0].startswith("vuelve a estar disponible") and _tope(seg, x) is None:
+                    motivo = f"vuelve a estar disponible a {x['precio']:.2f} €".replace(".", ",")      # sigue habiendo stock
+                if motivo:             # sus advertencias siguen (web no verificada, precio raro, idioma); lo pegado, con su edad
+                    motivo += "".join(" · " + a for a in partes[1:] if not a.startswith("precio pegado a mano"))
+                    if x.get("importado"):
+                        motivo += f" · precio pegado a mano {_edad(x['importado'])}, sin comprobar en directo"
+                    c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=? WHERE id=?", (x["precio"], motivo, avisado, r["id"]))
+                elif sube:
                     c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
 
 
@@ -223,8 +235,10 @@ def _motivo(c, seg, x):
             return cuesta + f", por debajo de tu objetivo para este producto de {propio:.2f} €".replace(".", ",")
     elif objetivo_de(seg) is not None and p <= objetivo_de(seg):
         return cuesta + f", por debajo de tu objetivo de {objetivo_de(seg):.2f} €".replace(".", ",")
-    tope = propio if propio is not None else objetivo_de(seg)      # tu límite: ningún motivo avisa por encima de él
-    if seg["bajo_historico"] and (tope is None or p <= tope):
+    # Con un límite (tu 🎯 o el objetivo de la vigilada), solo avisa el precio: por debajo ya ha avisado arriba y por encima
+    # no avisa nada. La bajada respecto a su precio habitual y la vuelta de stock son para las vigiladas sin límite.
+    tope = _tope(seg, x)
+    if seg["bajo_historico"] and tope is None:
         previos = [r[0] for r in c.execute(
             "SELECT precio FROM precios WHERE url=? AND ts < ? AND agotado=0 AND preventa=0",
             (x["url"], min(x["_ts"], x.get("importado") or x["_ts"])))]       # lo pegado: solo lo visto antes de pegarlo
@@ -232,13 +246,18 @@ def _motivo(c, seg, x):
             med = statistics.median(previos)
             if x["precio"] <= med * (1 - seg["bajo_historico"] / 100):
                 return f"un {(1 - x['precio'] / med) * 100:.0f} % más barato que su precio habitual ({med:.2f} €)".replace(".", ",")
-    # vuelve a haber stock: la última vez que se vio estaba agotado. Con objetivo, nunca por encima de él: es tu límite
+    # vuelve a haber stock: la última vez que se vio estaba agotado (solo sin límite, como el %)
     if not x.get("agotado") and not x.get("importado"):
         ult = c.execute("SELECT agotado FROM precios WHERE url=? AND ts < ? AND seg_id=? ORDER BY ts DESC LIMIT 1",
                         (x["url"], x["_ts"], seg.get("id"))).fetchone()
-        if ult and ult[0] and (tope is None or p <= tope):
+        if ult and ult[0] and tope is None:
             return f"vuelve a estar disponible a {x['precio']:.2f} €".replace(".", ",")
     return None
+
+
+def _tope(seg, x):
+    """Tu límite para este producto: su 🎯 o, si no tiene, el objetivo de la vigilada (o su precio máximo). None: sin límite."""
+    return x["objetivo_producto"] if x.get("objetivo_producto") is not None else objetivo_de(seg)
 
 
 def _apunta_aviso(c, seg_id, x, ts):
@@ -247,9 +266,11 @@ def _apunta_aviso(c, seg_id, x, ts):
     revisiones y lo pegado a mano, para que las dos decidan igual."""
     # El mismo producto de la misma tienda puede llegar por dos direcciones (su ficha, cuando la búsqueda salta a ella, o
     # el enlace del listado): también cuenta como ya avisado si coinciden tienda y nombre.
-    ult = c.execute("SELECT precio, ts FROM avisos WHERE seg_id=? AND (url=? OR (tienda=? AND titulo=? AND ts<?)) AND NOT (pendiente=1 AND oculto=0) ORDER BY ts DESC LIMIT 1",
+    ult = c.execute("SELECT precio, avisado, ts FROM avisos WHERE seg_id=? AND (url=? OR (tienda=? AND titulo=? AND ts<?)) AND NOT (pendiente=1 AND oculto=0) ORDER BY ts DESC LIMIT 1",
                     (seg_id, x["url"], x.get("tienda"), x.get("titulo"), ts)).fetchone()      # los no enviados no cuentan: se reintentan
-    if ult and x["precio"] >= ult["precio"] - 0.005 and ts - ult["ts"] < REAVISO_DIAS * 86400:
+    # se compara con el precio al que SE AVISÓ (si luego subió, el aviso dice el de ahora, pero lo avisado es lo que cuenta)
+    ref = (min(ult["precio"], ult["avisado"]) if ult["avisado"] is not None else ult["precio"]) if ult else None
+    if ult and x["precio"] >= ref - 0.005 and ts - ult["ts"] < REAVISO_DIAS * 86400:
         return False
     c.execute("DELETE FROM avisos WHERE seg_id=? AND url=? AND pendiente=1 AND oculto=0", (seg_id, x["url"]))   # lo sustituye el nuevo
     # los anteriores del mismo producto en esa tienda dejan de verse: si no, al quitar el nuevo reaparecía el viejo (más caro)
@@ -276,7 +297,7 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     # el precio habitual de cada producto entre tus tiendas (con 3 o más): para avisar de un precio sospechosamente bajo
     por_grupo = {}
     for x in res:
-        if not x.get("agotado") and x.get("origen") != "segunda_mano":
+        if not x.get("agotado") and not x.get("preventa") and x.get("origen") != "segunda_mano":
             por_grupo.setdefault(x.get("grupo"), {}).setdefault(x["tienda"], x["precio"])
     vistos = [dict(r) for r in c.execute("SELECT tienda, titulo, url, precio FROM precios WHERE seg_id=? AND ts>=? AND agotado=0 AND preventa=0",
                                          (seg["id"], (seg.get("ultima") or ts) - 60))]      # lo pegado trae una sola tienda
@@ -393,7 +414,7 @@ def _revisa(seg_id, enviar, automatica=False):
                                     **{k: v for k, v in opciones_de(seg).items() if k not in NO_SON_DE_BUSQUEDA})
         opc = opciones_de(seg)
         res = [x for x in res if tipo_vale(opc, x["titulo"])]
-        limpia_avisos(seg_id, res, informe, seg)
+        limpia_avisos(seg_id, res, informe, seg, ts)
         modo = motor.modo_idioma(bool(seg["castellano"]), opc.get("idioma"))
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
