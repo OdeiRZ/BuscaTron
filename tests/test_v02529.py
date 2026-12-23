@@ -8,6 +8,14 @@ from unittest import mock
 from buscatron import ajustes, bd, motor, seguimiento, tiendas
 
 
+def _revisa_con(sid, seg, res, ts=100, modo="todos"):
+    """Lo que hace una revisión con estos resultados: retira lo que ya no está y pone al día (o crea) los avisos (v0.25.47:
+    la puesta al día va en _registra_avisos, con las mismas reglas con las que se crean)."""
+    seguimiento.limpia_avisos(sid, res, {x["tienda"]: {} for x in res})
+    with bd.conecta() as c:
+        return seguimiento._registra_avisos(c, seg, seguimiento.opciones_de(seg), modo, res, ts)
+
+
 class AvisoQueSube(unittest.TestCase):
     def setUp(self):
         d = tempfile.mkdtemp()
@@ -28,9 +36,9 @@ class AvisoQueSube(unittest.TestCase):
             c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'a.es','X','u',36.3,'cuesta 36,30 €')", (sid,))
             seg = seg or dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
         x = {"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio_ahora}
-        seguimiento.limpia_avisos(sid, [x], {"a.es": {"encontrados": 1}}, seg)
+        _revisa_con(sid, seg, [x])
         with bd.conecta() as c:
-            return c.execute("SELECT precio, motivo FROM avisos").fetchall()
+            return c.execute("SELECT precio, motivo FROM avisos WHERE oculto=0").fetchall()
 
     def test_sube_pero_cumple(self):
         (r,) = self._aviso(38.21)
@@ -107,9 +115,9 @@ class WebsFueraDeLaLista(AvisoQueSube):
             c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'o.es','X','u',36,?)",
                       (sid, "cuesta 36,00 €" + seguimiento.NO_VERIFICADA))
             seg = dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
-        seguimiento.limpia_avisos(sid, [{"url": "u", "tienda": "o.es", "titulo": "X", "precio": 37, "origen": "web"}], {"o.es": {}}, seg)
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "o.es", "titulo": "X", "precio": 37, "origen": "web"}])
         with bd.conecta() as c:
-            self.assertIn("no verificada", c.execute("SELECT motivo FROM avisos").fetchone()[0])
+            self.assertIn("no verificada", c.execute("SELECT motivo FROM avisos WHERE oculto=0").fetchone()[0])
 
 
 class PlantillaConTildes(unittest.TestCase):
@@ -189,7 +197,6 @@ class Auditoria23(AvisoQueSube):
 
     def test_ficha_rechazada_cuenta_como_rechazo(self):
         motor._rechazos.clear()
-        motor._rechazos_ficha.clear()
         t = {"host": "t.es"}
         with mock.patch.object(motor.fetch, "get", return_value=(403, "")):
             for u in ("https://t.es/a", "https://t.es/b"):
@@ -286,16 +293,17 @@ class BusquedaRepetida(unittest.TestCase):
             suelta.wait(5)
             return {"resultados": []}
         with mock.patch.object(web, "busca", busca), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
-            a = web.lanza_busqueda({"q": "titan", "asincrono": True})
-            b = web.lanza_busqueda({"q": "titan", "asincrono": True})
-            c = web.lanza_busqueda({"q": "otra", "asincrono": True})
+            a = web.lanza_busqueda({"q": "titan", "asincrono": True, "clave": "k1"})
+            b = web.lanza_busqueda({"q": "titan", "asincrono": True, "clave": "k1"})     # el reintento de la página
+            c = web.lanza_busqueda({"q": "titan", "asincrono": True, "clave": "k2"})     # otra búsqueda igual: va aparte
             time.sleep(0.3)
             suelta.set()
             time.sleep(0.3)
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
-        self.assertEqual(sorted(llamadas), ["otra", "titan"])
-        self.assertNotIn("firma", web.estado_trabajo(a["trabajo"]))
+        self.assertEqual(llamadas, ["titan", "titan"])
+        self.assertNotIn("clave", web.estado_trabajo(a["trabajo"]))
+
 
 
 class RevisionIndependiente(AvisoQueSube):
@@ -312,10 +320,11 @@ class RevisionIndependiente(AvisoQueSube):
 
     def _fila(self):
         with bd.conecta() as c:
-            return c.execute("SELECT precio, avisado, motivo FROM avisos").fetchone()
+            return c.execute("SELECT precio, avisado, motivo FROM avisos WHERE oculto=0 ORDER BY ts DESC").fetchone()
 
     def _limpia(self, sid, seg, precio, **x):
-        seguimiento.limpia_avisos(sid, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio, **x}], {"a.es": {}}, seg, 100)
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio, **x}], 100,
+                    motor.modo_idioma(bool(seg["castellano"]), seguimiento.opciones_de(seg).get("idioma")))
 
     def _nuevo(self, sid, precio):
         with bd.conecta() as c:
@@ -331,9 +340,10 @@ class RevisionIndependiente(AvisoQueSube):
         self.assertFalse(self._nuevo(sid, 30))                        # …pero no se avisa otra vez
         self._limpia(sid, seg, 32)
         self.assertFalse(self._nuevo(sid, 31))                        # ni a 31 (ya se avisó a 30)
-        self._limpia(sid, seg, 28)                                    # baja de lo avisado: el aviso dice 28…
-        self.assertEqual(tuple(self._fila())[:2], (28, 30))
-        self.assertTrue(self._nuevo(sid, 28))                         # …y sale uno nuevo (28 < 30, lo avisado)
+        self._limpia(sid, seg, 28)                                    # baja de lo avisado: aviso nuevo, a 28
+        self.assertEqual(tuple(self._fila())[:2], (28, 28))
+        with bd.conecta() as c:                                       # el de 30 queda oculto: recuerda que avisó
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM avisos WHERE oculto=1").fetchone()[0], 1)
 
     def test_vuelve_a_estar_disponible_sigue_al_subir(self):
         sid, seg = self._vig(pmax="")
@@ -356,14 +366,23 @@ class RevisionIndependiente(AvisoQueSube):
 
     def test_conserva_advertencias_y_pone_al_dia_lo_pegado(self):
         sid, seg = self._vig()
-        raro = "⚠️ 45 % más barato que en tus demás tiendas (60,00 €): puede ser un chollo o un error, compruébalo"
-        self._pon_aviso(sid, 30, f"cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · {raro} · precio pegado a mano hace 30 h, sin comprobar en directo")
-        self._limpia(sid, seg, 33, importado=time.time() - 3600)
+        self._pon_aviso(sid, 30, "cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · ⚠️ 50 % más barato que en tus demás tiendas "
+                                 "(60,00 €): puede ser un chollo o un error, compruébalo · precio pegado a mano hace 30 h, sin comprobar en directo")
+        otras = [{"url": f"o{i}", "tienda": f"t{i}.es", "titulo": "X", "precio": 60, "grupo": "g"} for i in range(3)]
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 33, "grupo": "g",
+                                "importado": time.time() - 3600}] + otras)
         m = self._fila()["motivo"]
-        self.assertIn("salió muy por debajo de tus demás tiendas", m)    # sin el porcentaje de antes (v0.25.46)
-        self.assertNotIn("45 %", m)
+        self.assertIn("45 % más barato que en tus demás tiendas", m)  # el porcentaje de ahora (33 frente a 60), no el de antes
         self.assertIn("precio pegado a mano hace 1 h", m)
         self.assertNotIn("hace 30 h", m)
+
+    def test_precio_raro_sigue_tras_varios_cambios(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30)
+        otras = [{"url": f"o{i}", "tienda": f"t{i}.es", "titulo": "X", "precio": 60, "grupo": "g"} for i in range(3)]
+        for p in (31, 32, 33):
+            _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": p, "grupo": "g"}] + otras)
+        self.assertIn("más barato que en tus demás tiendas", self._fila()["motivo"])
 
     def test_una_preventa_barata_no_es_la_referencia(self):
         with mock.patch.object(motor.cfg, "carga", return_value=[{"host": "mesa.es"}, {"host": "pre.es"}]):
@@ -398,25 +417,26 @@ class RevisionIndependiente(AvisoQueSube):
     def test_una_busqueda_colgada_no_atrapa_las_nuevas(self):
         from buscatron import web
         with web._cerrojo_trabajos:
-            web.TRABAJOS["viejo"] = {"estado": "buscando", "ts": time.time() - web.JUNTAR_SEGUNDOS - 60,
-                                     "firma": web.json.dumps({"q": "titan"}, sort_keys=True, ensure_ascii=False)}
+            web.TRABAJOS["viejo"] = {"estado": "buscando", "ts": time.time() - 30, "clave": "vieja"}
         with mock.patch.object(web, "busca", lambda c: {"resultados": []}), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
-            r = web.lanza_busqueda({"q": "titan", "asincrono": True})
-        self.assertNotEqual(r["trabajo"], "viejo")
+            r = web.lanza_busqueda({"q": "titan", "asincrono": True, "clave": "nueva"})
+            sin = web.lanza_busqueda({"q": "titan", "asincrono": True})
+        self.assertNotIn("viejo", (r["trabajo"], sin["trabajo"]))      # solo se junta el reintento con su misma clave
         with web._cerrojo_trabajos:
             web.TRABAJOS.pop("viejo", None)
 
-    def test_una_ficha_que_responde_borra_los_rechazos(self):
+    def test_dos_fichas_rechazadas_en_una_revision_hacen_esperar(self):
+        # v0.25.47: lo prudente. Una ficha que responde no borra los rechazos (solo un listado entero que responde): dos rechazos
+        # en la misma revisión son una tienda que te está rechazando, y seguir pidiéndole es lo que acaba en bloqueo
         motor._rechazos.clear()
-        motor._rechazos_ficha.clear()
         motor._caidas.clear()
         respuestas = iter([(403, ""), (200, "<html></html>"), (403, "")])
         with mock.patch.object(motor.fetch, "get", lambda *a, **k: next(respuestas)):
             for u in ("https://t.es/a", "https://t.es/b", "https://t.es/c"):
                 motor.ficha({"url": u, "tienda": "t.es"}, [{"host": "t.es"}])
-        self.assertEqual(motor.caida_hasta("t.es"), 0)               # 403, bien, 403: no son dos seguidos
+        self.assertGreater(motor.caida_hasta("t.es"), time.time())
         motor._rechazos.clear()
-        motor._rechazos_ficha.clear()
+        motor._caidas.clear()
 
     def test_el_precio_de_la_grafica_dice_de_cuando_es(self):
         from buscatron import historico
@@ -472,7 +492,6 @@ class SegundaRevision(RevisionIndependiente):
 
     def test_una_ficha_que_responde_no_borra_un_rechazo_del_listado(self):
         motor._rechazos.clear()
-        motor._rechazos_ficha.clear()
         motor._caidas.clear()
         motor.registra_rechazo("t.es", "rechazó la página siguiente (error 403)")      # página 2 rechazada
         with mock.patch.object(motor.fetch, "get", return_value=(200, "<html></html>")):
@@ -501,6 +520,71 @@ class SegundaRevision(RevisionIndependiente):
         with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
             notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
         self.assertEqual((len(llamadas), esperas), (3, [7]))
+
+
+class TerceraRevision(RevisionIndependiente):
+    """v0.25.47: lo que encontró la revisión de código de v0.25.46."""
+
+    def test_vuelve_a_estar_disponible_agotado_al_mismo_precio_se_quita(self):
+        sid, seg = self._vig(pmax="")
+        seg["pmax"], seg["sin_agotados"] = None, 0
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
+        self._limpia(sid, seg, 30, agotado=True)
+        self.assertIsNone(self._fila())
+
+    def test_idioma_al_dia_aunque_no_cambie_el_precio(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30, "cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · idioma sin confirmar")
+        self._limpia(sid, seg, 30, idioma="es", idioma_seguro=True)
+        self.assertNotIn("idioma sin confirmar", self._fila()["motivo"])
+
+    def test_una_web_que_baja_a_un_precio_sospechoso_no_se_queda(self):
+        with mock.patch.object(motor.cfg, "carga", return_value=[{"host": "mesa.es"}]):
+            sid, seg = self._vig()
+            with bd.conecta() as c:
+                c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'falsa.com','X','f',30,'cuesta 30,00 €')", (sid,))
+            _revisa_con(sid, seg, [{"url": "m", "tienda": "mesa.es", "titulo": "X", "precio": 32, "grupo": "g"},
+                                   {"url": "f", "tienda": "falsa.com", "titulo": "X", "precio": 12, "grupo": "g", "origen": "web"}])
+            with bd.conecta() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM avisos WHERE url='f'").fetchone()[0], 0)
+
+    def test_busqueda_abierta_de_una_palabra_en_una_web_de_juegos(self):
+        from buscatron import abierta
+        webs = [{"titulo": "Wingspan", "precio": 50, "url": "https://juegosdemesa.es/wingspan-123.html", "agotado": False, "tienda": "juegosdemesa.es"},
+                {"titulo": "Wingspan", "precio": 20, "url": "https://libros.es/wingspan.html", "agotado": False, "tienda": "libros.es"}]
+        with mock.patch.object(motor.cfg, "carga", return_value=[]), mock.patch.object(abierta, "busca", return_value=(webs, None)), \
+             mock.patch.object(motor, "corrige_stock"):
+            res, _ = motor.buscar("wingspan", abierta=True, hosts=[])
+        self.assertEqual([x["tienda"] for x in res], ["juegosdemesa.es"])
+
+    def test_migracion_avisado_desde_el_historial(self):
+        sid, seg = self._vig()
+        with bd.conecta() as c:
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(1000,'x','a.es','X','u',30,0,?,0)", (sid,))
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1000,'a.es','X','u',34,'cuesta 34,00 €')", (sid,))
+            bd._prepara(c)                     # lo que hace al arrancar
+            self.assertEqual(c.execute("SELECT avisado FROM avisos").fetchone()[0], 30)
+
+    def test_telegram_429_largo_o_raro(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        for cuerpo, espera in ((b'{"parameters": null}', 3), (b'{"parameters": {"retry_after": null}}', 3), (b'{"parameters": {"retry_after": 600}}', 120)):
+            llamadas, esperas = [], []
+
+            class R:
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+                def read(self): return b'{"ok": true}'
+
+            def abre(req, timeout=0, cuerpo=cuerpo):
+                llamadas.append(1)
+                if len(llamadas) == 2:
+                    raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(cuerpo))
+                return R()
+            with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
+                notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+            self.assertEqual(esperas, [espera])
 
 
 if __name__ == "__main__":

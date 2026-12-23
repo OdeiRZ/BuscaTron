@@ -52,9 +52,10 @@ def telegram(texto, a=None):
                 espera = 3
                 if e.code == 429:          # «demasiados mensajes»: Telegram dice cuánto esperar
                     try:
-                        espera = min(30, int(json.loads(e.read() or b"{}").get("parameters", {}).get("retry_after", 3)))
-                    except (ValueError, OSError):
-                        pass
+                        espera = int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3)
+                    except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
+                        espera = 3
+                    espera = min(max(espera, 1), 120)
                 time.sleep(espera)
                 continue
             except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero

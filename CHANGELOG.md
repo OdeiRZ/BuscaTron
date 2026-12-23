@@ -3,6 +3,22 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.47] - 2026-12-23
+
+### Cambiado (tercera revisión de código)
+- Los avisos que ya había se ponen al día en el mismo paso y con las mismas reglas con las que se crean, después de leer las fichas: precio, motivo y advertencias (precio raro con su porcentaje de ahora, web no verificada, idioma, pegado a mano) salen siempre de lo que se sabe en esa revisión. La copia aparte de esas reglas es la que hacía que cada arreglo abriera un hueco nuevo.
+
+### Corregido
+- Un «vuelve a estar disponible» que se agota al mismo precio ya no se queda, y un «idioma sin confirmar» se quita aunque el precio no cambie.
+- La advertencia de precio raro ya no desaparece al segundo cambio de precio.
+- Una web que baja a un precio sospechoso ya no reescribe su aviso a ese precio: se quita, como se haría con un aviso nuevo.
+- Los avisos de antes que subieron de v0.25.29 a v0.25.43 recuerdan el precio al que se avisó, sacado del historial (no el precio subido).
+- La búsqueda repetida la reconoce una clave que pone la página en cada búsqueda: un reintento se junta con la suya y una búsqueda nueva va siempre aparte, aunque otra igual se haya colgado.
+- Los rechazos de fichas vuelven a sumar con los del listado y solo un listado que responde entero los borra: dos rechazos en una revisión hacen esperar a la tienda (lo prudente para que no te bloquee).
+- Búsqueda abierta de una sola palabra: vale también si la web es de juegos por su nombre («Wingspan» en juegosdemesa.es).
+- Telegram: un 429 espera lo que pida (hasta 2 minutos) y no falla si la respuesta no trae ese dato.
+- «www.» se quita con la misma regla en la búsqueda abierta, el ritmo y los nombres de las tiendas.
+
 ## [0.25.46] - 2026-12-23
 
 ### Corregido (segunda revisión de código, de v0.25.44 y v0.25.45)

@@ -75,7 +75,6 @@ def bloquea(h):
         c.execute("DELETE FROM caidas WHERE host=?", (h,))
     _caidas.pop(h, None)
     _rechazos.pop(h, None)
-    _rechazos_ficha.pop(h, None)
     # Sin aviso por Telegram: allí solo van los cambios de límites y objetivos de tus juegos. El bloqueo se ve en
     # Ajustes → Estado de las tiendas.
 
@@ -85,18 +84,6 @@ def registra_rechazo(h, err):
     n = _rechazos[h] = _rechazos.get(h, 0) + 1
     if "(error 429)" not in err and n < RECHAZOS_PARA_ESPERAR:
         return
-    _espera_rechazo(h)
-
-
-_rechazos_ficha = {}      # {host: fichas rechazadas seguidas}: aparte, para que una ficha que responde no borre los del listado
-
-
-def rechazo_ficha(h, st):
-    """Una ficha rechazada (401/403/429): como en el listado, dos seguidas (o un 429) hacen esperar a la tienda."""
-    n = _rechazos_ficha[h] = _rechazos_ficha.get(h, 0) + 1
-    if st != 429 and n < RECHAZOS_PARA_ESPERAR:
-        return
-    _rechazos_ficha.pop(h, None)
     _espera_rechazo(h)
 
 
@@ -212,6 +199,16 @@ def tipo_de(titulo):
 def exige_juego(consulta):
     """Con una sola palabra de búsqueda, las tiendas generalistas devuelven de todo: solo valen los juegos."""
     return len(extract.normaliza(consulta).split()) == 1
+
+
+JUEGO_WEB = re.compile(r"juego|game|ludo|board|mesa|cartas|dados|meeple|tablero")     # en el nombre de una web: «juegosdemesa.es»
+
+
+def _parece_juego_web(x):
+    """Una oferta de una web desconocida, en una búsqueda de una palabra: ¿es un juego? Lo dice su título, su dirección o el
+    nombre de la web."""
+    return bool(JUEGO.search(extract.normaliza(x["titulo"] + " " + (x.get("url") or "")))
+                or JUEGO_WEB.search(cfg.sin_www(x.get("tienda") or "")))
 
 
 def solo_juego(tienda, titulo, consulta):
@@ -409,10 +406,9 @@ def verifica_idioma(x, lista=None):
     except Exception:
         return None
     if st in (401, 403, 429):
-        rechazo_ficha(t.get("host") or x.get("tienda") or "", st)
+        registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:
         return None
-    _rechazos_ficha.pop(t.get("host") or x.get("tienda") or "", None)
     valor = extract.idioma_pagina(html)
     cod = extract.codigo_idioma(valor)
     with bd.conecta() as c:
@@ -452,10 +448,9 @@ def ficha(x, lista=None):
             st, html = fetch.get(x["url"], timeout=20)
     except Exception:
         st = None
-    if st in (401, 403, 429):     # la ficha también cuenta: insistir contra un rechazo es lo que acaba en bloqueo
-        rechazo_ficha(t.get("host") or x.get("tienda") or "", st)
-    elif st == 200:
-        _rechazos_ficha.pop(t.get("host") or x.get("tienda") or "", None)
+    if st in (401, 403, 429):     # la ficha suma con el listado: dos rechazos seguidos (o un 429) y la tienda espera. Solo
+        # un listado que responde entero lo borra: insistir contra una web que rechaza es lo que acaba en bloqueo
+        registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:                 # se recuerda el fallo un rato: si no, se pediría otra vez en cada búsqueda
         with bd.conecta() as c:
             c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) "     # el idioma ya leído se conserva
@@ -1131,14 +1126,14 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     if abierta:
         progreso.fase(prog, "Buscando en otras webs")
         from . import abierta as web
-        conocidos = {t["host"].replace("www.", "") for t in lista}
+        conocidos = {cfg.sin_www(t["host"]) for t in lista}
         items, info = web.busca(consulta, region=region, excluir_hosts=conocidos, castellano=(modo != "todos"), nav=nav)
         kept = 0
         for x in items:
             # Lo que seguro no es un juego, fuera. Y con una sola palabra, como en una generalista (internet lo es): que lo diga
-            # el título o su dirección («Wingspan (Español)» en …/juegos-de-mesa/… sí; «Reloj Polar Vantage», no)
-            if pasa(x) and not es_no_juego(x["titulo"]) and not (
-                    exige_juego(consulta) and not JUEGO.search(extract.normaliza(x["titulo"] + " " + (x.get("url") or "")))):
+            # el título, su dirección o el nombre de la web («Wingspan» en juegosdemesa.es o en …/juegos-de-mesa/… sí;
+            # «Reloj Polar Vantage», no)
+            if pasa(x) and not es_no_juego(x["titulo"]) and not (exige_juego(consulta) and not _parece_juego_web(x)):
                 x["origen"], x["tipo"] = "web", tipo_de(x["titulo"])
                 res.append(x)
                 kept += 1

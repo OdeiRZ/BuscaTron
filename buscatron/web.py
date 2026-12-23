@@ -131,24 +131,20 @@ def recoge_compartido():
     return d if d and time.time() - d.get("ts", 0) < 600 else {}
 
 
-JUNTAR_SEGUNDOS = 600     # una búsqueda igual mientras esta va (hasta 10 min: lo que tarda una) es un reintento: se junta
-
-
 def lanza_busqueda(c):
     """Empieza una búsqueda en segundo plano y devuelve su número al instante. La página la consulta con
     /api/trabajo: así, si el móvil corta la conexión (pantalla bloqueada, otra app, recarga), la búsqueda sigue."""
     tid = os.urandom(8).hex()
-    firma = json.dumps({k: v for k, v in c.items() if k != "asincrono"}, sort_keys=True, ensure_ascii=False)
+    clave = str(c.pop("clave", "") or "")[:64]      # la pone la página en cada búsqueda; un reintento lleva la misma
     with _cerrojo_trabajos:
         ahora = time.time()
         for k in [k for k, v in TRABAJOS.items() if ahora - v["ts"] > VIDA_TRABAJO]:
             del TRABAJOS[k]
-        # La misma búsqueda ya en marcha (la página la reintenta si se pierde la respuesta): se sigue esa, no se lanza otra
-        ya = next((k for k, v in TRABAJOS.items() if v.get("firma") == firma and v["estado"] == "buscando"
-                   and ahora - v["ts"] < JUNTAR_SEGUNDOS), None)
+        # El reintento de una búsqueda ya lanzada (la página no recibió la respuesta): se sigue esa, no se lanza otra
+        ya = next((k for k, v in TRABAJOS.items() if clave and v.get("clave") == clave), None)
         if ya:
             return {"trabajo": ya}
-        TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "firma": firma}
+        TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "clave": clave}
 
     def corre():
         try:
@@ -167,7 +163,7 @@ def estado_trabajo(tid):
         t = TRABAJOS.get(tid)
         if not t:
             return {"estado": "desconocido"}          # p. ej. BuscaTron se reinició: la página recurre a la última guardada
-        return {k: v for k, v in t.items() if k not in ("ts", "firma")}
+        return {k: v for k, v in t.items() if k not in ("ts", "clave")}
 
 
 # Parámetros con los que las tiendas suelen llevar lo buscado en la dirección

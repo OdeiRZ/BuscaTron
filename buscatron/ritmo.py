@@ -11,8 +11,8 @@ _turno = {}           # host -> momento (time.monotonic) a partir del cual le to
 
 
 def host(url):
-    h = urlparse(url).netloc.lower().split(":")[0]
-    return h[4:] if h.startswith("www.") else h
+    from . import tiendas
+    return tiendas.sin_www(urlparse(url).netloc.split(":")[0])
 
 
 class SinLista(RuntimeError):

@@ -593,7 +593,8 @@ const euro=n=>Number(n).toFixed(2).replace('.',',')+' €';
 const fecha=t=>t?new Date(t*1000).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'nunca';
 // Si se pierde la conexión se reintenta una vez, salvo lo que no se puede repetir sin efecto: crear una vigilada (saldría dos
 // veces), el mensaje de prueba (llegaría dos veces) o reiniciar. Entonces se devuelve un error, como cualquier otro, para que
-// la página lo diga. Una búsqueda repetida la junta el servidor con la que ya va; revisar o borrar dos veces da igual.
+// la página lo diga. Una búsqueda reintentada lleva su clave y el servidor la junta con la que ya va; revisar o borrar dos
+// veces da igual.
 const sinReintento=(ruta,c)=>c!==undefined&&(ruta==='prueba_aviso'||ruta==='servicio'||(ruta==='seguimientos'&&(c.accion||'guardar')==='guardar'&&!c.id));
 const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefined?{}:{method:'POST',body:JSON.stringify(cuerpo)});
   let r;try{r=await pide();}catch(e){if(sinReintento(ruta,cuerpo))return {error:'No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo'};
@@ -886,8 +887,8 @@ async function sigueBusqueda(tid,body){
 $('f').onsubmit=async e=>{e.preventDefault();if(buscando)return;
   const body=cuerpoForm();pintaBuscando(body.abierta||body.segunda_mano);estadoBoton(true);
   if(innerWidth<1100){$('q').blur();$('out').scrollIntoView({block:'start',behavior:'smooth'});}   // en el móvil, a la vista lo que se busca
-  let r;
-  for(let i=0;i<3;i++){try{r=await api('buscar',{...body,asincrono:true});break;}catch(err){if(i===2){$('out').innerHTML=`<div class="card err">No se pudo conectar con BuscaTron. Comprueba que está abierto en el ordenador (icono junto al reloj) y que estás en la misma Wi-Fi.</div>`;estadoBoton(false);return;}await esperaMs(1500);}}
+  let r;const clave=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random();   // la misma en los reintentos
+  for(let i=0;i<3;i++){try{r=await api('buscar',{...body,asincrono:true,clave});break;}catch(err){if(i===2){$('out').innerHTML=`<div class="card err">No se pudo conectar con BuscaTron. Comprueba que está abierto en el ordenador (icono junto al reloj) y que estás en la misma Wi-Fi.</div>`;estadoBoton(false);return;}await esperaMs(1500);}}
   if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;estadoBoton(false);return;}
   try{localStorage.setItem('bt-trabajo',JSON.stringify({id:r.trabajo,body,ts:Date.now()}))}catch(e){}
   sigueBusqueda(r.trabajo,body);};

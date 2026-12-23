@@ -13,6 +13,7 @@ import re
 from urllib.parse import parse_qs, quote_plus, urlparse
 
 from . import ajustes, extract, fetch
+from . import tiendas as cfg
 
 # Webs que nunca son una tienda (redes, enciclopedias, reseñas, buscadores…).
 DESCARTADAS = {"youtube.com", "facebook.com", "instagram.com", "pinterest.com", "pinterest.es", "reddit.com", "twitter.com", "x.com",
@@ -35,8 +36,7 @@ def descartada(d):
 
 
 def _dominio(url):
-    h = (urlparse(url).netloc or "").lower().split(":")[0]
-    return h[4:] if h.startswith("www.") else h
+    return cfg.sin_www((urlparse(url).netloc or "").split(":")[0])
 
 
 def _region_ok(dominio, region):
