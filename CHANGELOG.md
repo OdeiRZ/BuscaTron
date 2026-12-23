@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.45] - 2026-12-23
+
+### Corregido (auditoría del 23/12)
+- Una tienda con su búsqueda en «www.» (Ecomimos: «ecomimos.com» y su buscador en «www.ecomimos.com») se trataba como otra web al cambiarle el nombre o el envío: perdía su dirección de búsqueda (y había que volver a descubrirla, con peticiones de más) y lo que se sabía de su envío. Ahora «www.» no cuenta al comparar, y añadir «www.x.com» teniendo «x.com» no la duplica.
+
 ## [0.25.44] - 2026-12-23
 
 ### Corregido (revisión de código de v0.25.29 a v0.25.43)

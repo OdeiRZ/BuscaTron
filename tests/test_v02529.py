@@ -422,5 +422,24 @@ class RevisionIndependiente(AvisoQueSube):
         self.assertTrue(any(f.startswith("Ahora 45,00 €") for f in historico.frases({**d, "ts": None}, hoy)))
 
 
+class TiendaConWww(AvisoQueSube):
+    """v0.25.45: «ecomimos.com» con su búsqueda en «www.ecomimos.com» es la misma tienda."""
+
+    def _post(self, c):
+        from buscatron import web
+        return web.Handler._cambia_tiendas(web.Handler.__new__(web.Handler), c)
+
+    def test_editar_no_la_convierte_en_otra_web(self):
+        pl = "https://www.ecomimos.com/buscar?controller=search&search_query={q}"
+        tiendas.guarda([{"host": "ecomimos.com", "activa": True, "plantilla": pl, "js": True, "envio_auto": {"coste": 4.5}}])
+        l = self._post({"editar": "ecomimos.com", "nombre": "Ecomimos", "url": pl, "envio": "3"})
+        t = l[0]
+        self.assertEqual((t["host"], t["plantilla"], t.get("js"), t.get("envio_auto"), t["envio"]), ("ecomimos.com", pl, True, {"coste": 4.5}, 3.0))
+
+    def test_anadir_con_www_no_la_duplica(self):
+        tiendas.guarda([{"host": "ecomimos.com", "activa": True, "plantilla": None}])
+        self.assertEqual([t["host"] for t in self._post({"anadir": "www.ecomimos.com"}) if "ecomimos" in t["host"]], ["ecomimos.com"])
+
+
 if __name__ == "__main__":
     unittest.main()

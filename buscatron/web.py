@@ -191,6 +191,12 @@ def _con_hueco(entrada):
     return entrada
 
 
+def _misma_web(a, b):
+    """¿Dos hosts son la misma web? «ecomimos.com» y «www.ecomimos.com» lo son."""
+    quita = lambda h: (h or "").lower()[4:] if (h or "").lower().startswith("www.") else (h or "").lower()    # noqa: E731
+    return quita(a) == quita(b)
+
+
 def analiza_direccion(entrada):
     """Devuelve (host, plantilla|None). Admite 'tienda.es' o una URL de búsqueda con {q}."""
     entrada = entrada.strip()
@@ -547,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
         lista = cfg.carga()
         if c.get("anadir"):
             host, plantilla = analiza_direccion(c["anadir"])
-            t = next((t for t in lista if t["host"] == host), None)
+            t = next((t for t in lista if _misma_web(t["host"], host)), None)      # con o sin «www.»: la misma tienda
             if t is None:
                 t = {"host": host, "nombre": "", "activa": True, "plantilla": None}
                 lista.append(t)
@@ -566,10 +572,11 @@ class Handler(BaseHTTPRequestHandler):
                 t["nombre"] = c["nombre"].strip()
             if c.get("url", "").strip():
                 host, plantilla = analiza_direccion(c["url"])
-                if host != t["host"] and t.get("bloqueo"):
+                otra = not _misma_web(host, t["host"])        # su búsqueda con «www.» sigue siendo la misma tienda (Ecomimos)
+                if otra and t.get("bloqueo"):
                     raise ValueError("está bloqueada: reactívala antes de cambiar su dirección, o añade la web nueva como otra tienda")
-                if host != t["host"]:
-                    if any(o["host"] == host for o in lista):
+                if otra:
+                    if any(_misma_web(o["host"], host) for o in lista):
                         raise ValueError("ya existe una tienda con esa dirección")
                     t["host"], t["plantilla"] = host, None   # otra web: se vuelve a descubrir su buscador
                     t.pop("js", None)
