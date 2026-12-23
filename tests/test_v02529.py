@@ -847,5 +847,81 @@ class SeptimaRevision(RevisionIndependiente):
         self.assertLessEqual(reloj[0], notifica.LIMITE_TELEGRAM + 20)
 
 
+class OctavaRevision(RevisionIndependiente):
+    """v0.25.52: lo que encontró la revisión de código de v0.25.51."""
+
+    def _vig_tg(self):
+        sid, seg = self._vig()
+        seg["canales"] = "app,telegram"
+        return sid, seg
+
+    def _envia(self, seg, n, ts, ok):
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": None if ok else "sin red"}):
+            seguimiento._envia_avisos(seg, n, ts)
+
+    def test_lo_avisado_es_el_precio_con_el_que_te_llego(self):
+        sid, seg = self._vig_tg()
+        x = {"url": "u", "tienda": "a.es", "titulo": "X"}
+        self._envia(seg, _revisa_con(sid, seg, [dict(x, precio=30)], 100), 100, ok=False)     # a 30: no llega
+        self._envia(seg, _revisa_con(sid, seg, [dict(x, precio=20)], 200), 200, ok=True)      # a 20: te llega a 20
+        self.assertEqual(tuple(self._fila())[:2], (20, 20))
+        n = _revisa_con(sid, seg, [dict(x, precio=25)], 300)                                  # a 25: más caro que lo que te llegó
+        self.assertEqual(n, [])
+
+    def test_un_pendiente_que_ya_no_vale_deja_sitio_al_aviso_de_hoy(self):
+        sid, seg = self._vig_tg()
+        seg["pmax"], seg["bajo_historico"] = None, 20
+        self._precio(sid, 0, 100)
+        self._precio(sid, 1, 100)
+        self._pon_aviso(sid, 70, "un 30 % más barato que su precio habitual (100,00 €)", ts=2, pendiente=1)
+        self._precio(sid, 3, 100)
+        self._precio(sid, 4, 100)
+        # frente a lo de antes del aviso (2 precios) ya no vale; frente a lo de hoy (4 precios) sí: sale el aviso de hoy
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 70}], 100)
+        self.assertEqual([x.get("_reenvio") for x in n], [None])
+
+    def test_un_pendiente_sin_canal_no_gasta_peticiones(self):
+        sid, seg = self._vig()                                        # sin Telegram ni correo
+        self._pon_aviso(sid, 30, pendiente=1)
+        leidas = []
+        with mock.patch.object(motor, "buscar", return_value=([{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 45}], {"a.es": {}})), \
+             mock.patch.object(motor, "ficha", side_effect=lambda y, l: leidas.append(y["url"]) or {"idioma": None, "agotado": None, "preventa": None}):
+            seguimiento.revisa(sid, enviar=False)
+        self.assertEqual(leidas, [])
+
+    def test_telegram_corta_al_llegar_al_limite(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        reloj, llamadas = [0.0], []
+
+        def trozo(url, datos, queda):
+            llamadas.append(1)
+            if len(llamadas) == 1:
+                return {"ok": True}
+            raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(b'{"parameters": {"retry_after": 70}}'))
+        texto = (chr(10) * 2).join(c * 3990 for c in "ab")
+        with mock.patch.object(notifica, "_envia_trozo", trozo), mock.patch.object(notifica.time, "monotonic", lambda: reloj[0]), \
+             mock.patch.object(notifica.time, "sleep", lambda t: reloj.__setitem__(0, reloj[0] + t)):
+            with self.assertRaises(urllib.error.HTTPError):
+                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertEqual((reloj[0], len(llamadas)), (70, 3))          # una espera de 70 s; la segunda (140 s) ya no cabe
+
+    def test_un_envio_colgado_no_pasa_del_limite(self):
+        from buscatron import notifica
+        import threading
+        suelta = threading.Event()
+        with mock.patch.object(notifica, "_manda", lambda *a: suelta.wait(5) or {"ok": True}):
+            t0 = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                notifica._envia_trozo("u", b"", 0.3)
+            self.assertLess(time.monotonic() - t0, 2)
+        suelta.set()
+
+    def test_papelerias_y_tarot_no_son_webs_de_juegos_por_su_nombre(self):
+        for tienda in ("papelcartas.es", "cartasdeamor.com"):
+            self.assertFalse(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), tienda)
+
+
 if __name__ == "__main__":
     unittest.main()

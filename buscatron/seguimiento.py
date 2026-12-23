@@ -235,12 +235,13 @@ def _motivo(c, seg, x):
 
 def _canales(seg):
     """Por dónde se envían los avisos de esta vigilada (además de la pestaña Avisos): Telegram y correo."""
-    return [k for k in (seg.get("canales") or "").split(",") if k in ("telegram", "correo")]
+    return [k for k in (seg.get("canales") or "").split(",") if k in notifica.CANALES]
 
 
-def _se_envia(seg, x):
-    """¿Este aviso sale de la app? No si la vigilada no tiene Telegram ni correo, ni si es de una web fuera de tu lista."""
-    return bool(_canales(seg)) and x.get("origen") != "web"
+def _se_envia(seg, x, canales=None):
+    """¿Este aviso sale de la app? No si la vigilada no tiene Telegram ni correo, ni si es de una web fuera de tu lista.
+    canales: los de la vigilada, si ya se tienen (se miran una vez por revisión)."""
+    return bool(_canales(seg) if canales is None else canales) and x.get("origen") != "web"
 
 
 def _tope(seg, x):
@@ -330,6 +331,7 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     si se vuelve a avisar (_apunta_aviso). La usan las revisiones y lo pegado a mano, para que las dos
     decidan exactamente igual."""
     nuevos = []
+    canales = _canales(seg)
     medianas, min_mio = _contexto(c, seg, opc, res, ts)
     previos = {}
     for r in c.execute("SELECT id, url, precio, motivo, ts, pendiente FROM avisos WHERE seg_id=? AND oculto=0 AND ts<? ORDER BY ts",
@@ -349,10 +351,10 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
             elif sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005:
                 c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?) WHERE id=?",
                           (x["precio"], sigue, previo["precio"], previo["id"]))
-            if previo["pendiente"]:     # no se pudo enviar: se reintenta ESE aviso (no es uno nuevo) mientras siga valiendo
-                if sigue and _se_envia(seg, x):
+            if previo["pendiente"] and sigue:     # no se pudo enviar: se reintenta ESE aviso (no es uno nuevo)
+                if _se_envia(seg, x, canales):
                     nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"], "_reenvio": True})
-                elif sigue:             # ya no hay por dónde enviarlo: deja de estar pendiente
+                else:                   # ya no hay por dónde enviarlo: deja de estar pendiente
                     c.execute("UPDATE avisos SET pendiente=0 WHERE id=?", (previo["id"],))
                 continue
         if real and motivo and _apunta_aviso(c, seg["id"], x, ts):
@@ -366,11 +368,12 @@ def solo_nuevos(avisos):
     """Los avisos nuevos de verdad (sin los reintentos de los que no se pudieron enviar), para contarlos o enseñarlos."""
     return [x for x in avisos if not x.get("_reenvio")]
 
+
 def _envia_avisos(seg, nuevos, ts):
     """Manda los avisos nuevos por los canales de la vigilada. Si no llegan por ninguno, quedan pendientes y la
     siguiente revisión lo intenta otra vez (antes se daban por avisados y no se repetían en 30 días)."""
     canales = _canales(seg)
-    nuevos = [x for x in nuevos if _se_envia(seg, x)]      # webs fuera de tu lista: solo en la app, con su advertencia
+    nuevos = [x for x in nuevos if _se_envia(seg, x, canales)]      # webs fuera de tu lista: solo en la app, con su advertencia
     if not nuevos or not canales:
         return {}
     grupos = agrupa(nuevos)
@@ -382,7 +385,10 @@ def _envia_avisos(seg, nuevos, ts):
     with bd.conecta() as c:            # sin enviar: se reintenta en la siguiente revisión; enviado (también un reintento): hecho
         for x in nuevos:
             if x.get("_aviso_id"):
-                c.execute("UPDATE avisos SET pendiente=? WHERE id=?", (int(fallo), x["_aviso_id"]))
+                if fallo:
+                    c.execute("UPDATE avisos SET pendiente=1 WHERE id=?", (x["_aviso_id"],))
+                else:                  # enviado: lo avisado es el precio con el que te llegó (un reintento puede ser otro)
+                    c.execute("UPDATE avisos SET pendiente=0, avisado=? WHERE id=?", (x["precio"], x["_aviso_id"]))
             elif fallo:
                 c.execute("UPDATE avisos SET pendiente=1 WHERE seg_id=? AND url=? AND ts=?", (seg["id"], x["url"], ts))
     return envio
@@ -453,10 +459,11 @@ def _revisa(seg_id, enviar, automatica=False):
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
         with bd.conecta() as c0:
-            con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
+            con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=0", (seg_id,))}
             pendientes = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=1", (seg_id,))}
             nuevo = {x["url"] for x in res if x["url"] not in pendientes and _motivo(c0, seg, {**x, "_ts": ts})}
-            reenvio = {x["url"] for x in res if x["url"] in pendientes and _se_envia(seg, x)}    # los que se van a reenviar
+            canales = _canales(seg)
+            reenvio = {x["url"] for x in res if x["url"] in pendientes and _se_envia(seg, x, canales)}    # los que se reenviarán
             candidatos = [x for x in res if x["url"] in nuevo or x["url"] in reenvio or x["url"] in con_aviso]
         lista = motor.cfg.carga()
         por_tienda = {}

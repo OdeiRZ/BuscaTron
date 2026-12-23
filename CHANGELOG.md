@@ -3,6 +3,16 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.52] - 2026-12-23
+
+### Corregido (octava revisión de código)
+- Al enviarse un aviso (también un reintento), «avisado» pasa a ser el precio con el que te llegó: si un aviso pendiente de 30 € te llegaba al final a 20 €, después podía avisarte «de nuevo» a 25 €.
+- Un aviso pendiente que ya no vale se quita y deja paso al aviso de hoy, si lo hay (antes había que esperar a la revisión siguiente).
+- Los avisos pendientes que no se pueden enviar (sin Telegram ni correo, o de una web de fuera) no hacen leer su ficha.
+- El límite de 2 minutos de Telegram es de verdad: cada envío va aparte y se corta al acabarse el tiempo (antes, un envío lento o colgado podía pasarse).
+- Webs de cartas y dados por su nombre solo tras «mundo», «tienda», «todo», «reino» o «club» (no «papelcartas» ni «cartasdeamor»).
+- La prueba de aviso usa los mismos canales que los avisos.
+
 ## [0.25.51] - 2026-12-23
 
 ### Corregido (séptima revisión de código)

@@ -540,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
             ajustes.guarda({"telegram_chat": notifica.detectar_chat()})
             return ajustes.publico()
         if ruta == "/api/prueba_aviso":
-            return notifica.envia([k for k in c.get("canales", []) if k in ("telegram", "correo")],
+            return notifica.envia([k for k in c.get("canales", []) if k in notifica.CANALES],
                                   "BuscaTron · prueba", "Si lees esto, los avisos funcionan.")
         raise KeyError("no encontrado")
 

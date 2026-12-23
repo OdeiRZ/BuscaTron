@@ -1,4 +1,5 @@
 """Envío de avisos por Telegram y correo (solo biblioteca estándar)."""
+import concurrent.futures
 import http.client
 import json
 import smtplib
@@ -12,6 +13,7 @@ from . import ajustes
 
 
 LIMITE_TELEGRAM = 120     # segundos, como mucho, para mandar un mensaje (con sus reintentos)
+CANALES = ("telegram", "correo")       # por dónde se puede avisar, además de la pestaña Avisos
 MAX_TELEGRAM = 4000        # Telegram rechaza los mensajes de más de 4096 caracteres
 
 
@@ -33,6 +35,23 @@ def trocea(texto, n=MAX_TELEGRAM):
     return trozos + [actual] if actual else trozos
 
 
+def _manda(url, datos, espera):
+    with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=espera) as r:
+        return json.load(r)
+
+
+def _envia_trozo(url, datos, queda):
+    """Un envío a Telegram que no dura más de `queda` segundos en total (el tiempo límite de urllib es por cada lectura,
+    y la resolución del nombre no lo tiene): si se pasa, TimeoutError y la revisión sigue."""
+    ex = concurrent.futures.ThreadPoolExecutor(1)
+    try:
+        return ex.submit(_manda, url, datos, min(20, queda)).result(timeout=queda)
+    except concurrent.futures.TimeoutError:
+        raise TimeoutError("Telegram no responde a tiempo") from None
+    finally:
+        ex.shutdown(wait=False)
+
+
 def telegram(texto, a=None):
     a = a or ajustes.carga()
     if not (a["telegram_token"] and a["telegram_chat"]):
@@ -50,8 +69,7 @@ def telegram(texto, a=None):
             if queda <= 1:
                 raise TimeoutError("Telegram no responde a tiempo")
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=min(20, queda)) as r:
-                    respuesta = json.load(r)
+                respuesta = _envia_trozo(url, datos, queda)
             except urllib.error.HTTPError as e:
                 if (e.code != 429 and e.code < 500) or ultimo:
                     raise                  # 400, 401, 403…: repetirlo da lo mismo
@@ -73,6 +91,7 @@ def telegram(texto, a=None):
             if not respuesta.get("ok"):
                 raise RuntimeError("Telegram rechazó el mensaje")
             break
+
 
 def detectar_chat(a=None):
     """Lee el último mensaje enviado al bot y devuelve su chat_id."""
