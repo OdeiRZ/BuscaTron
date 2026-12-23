@@ -383,8 +383,9 @@ def _envia_avisos(seg, nuevos, ts):
         lineas.append(f"… y {len(grupos) - 10} productos más en la pestaña Avisos")
     envio = notifica.envia(canales, f"BuscaTron · {seg['nombre']}", "\n\n".join(lineas))
     llego = any(v is None for v in envio.values())                  # por algún canal llegó
-    reintentar = not llego and any(v and "falta" not in v for v in envio.values())   # «falta el token…»: no es pasajero
-    en_el_mensaje = {id(x) for g in grupos[:10] for x in g}         # los de «… y N productos más» no salen uno a uno
+    reintentar = not llego and any(v and not notifica.permanente(v) for v in envio.values())   # lo pasajero, sí
+    # lo que sale en el mensaje: de cada uno de los 10 primeros productos, su oferta y las otras 3 que se nombran (linea_grupo)
+    en_el_mensaje = {id(x) for g in grupos[:10] for x in g[:4]}
     with bd.conecta() as c:
         for x in nuevos:
             if x.get("_aviso_id"):
@@ -464,12 +465,12 @@ def _revisa(seg_id, enviar, automatica=False):
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
         with bd.conecta() as c0:
-            con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
-            pendientes = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=1", (seg_id,))}
+            avs = c0.execute("SELECT url, pendiente FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,)).fetchall()
+            con_aviso, pendientes = {r[0] for r in avs}, {r[0] for r in avs if r[1]}
             nuevo = {x["url"] for x in res if x["url"] not in pendientes and _motivo(c0, seg, {**x, "_ts": ts})}
             canales = _canales(seg)
             reenvio = {x["url"] for x in res if x["url"] in pendientes and _se_envia(canales, x)}    # los que se reenviarán
-            candidatos = [x for x in res if x["url"] in nuevo or x["url"] in reenvio or x["url"] in con_aviso]
+            candidatos = [x for x in res if x["url"] in nuevo or x["url"] in con_aviso]        # reenvio ⊂ con_aviso: va en el orden
         lista = motor.cfg.carga()
         por_tienda = {}
         orden = lambda x: (0 if x["url"] in nuevo else 1 if x["url"] in reenvio else 2, x["precio"])     # noqa: E731

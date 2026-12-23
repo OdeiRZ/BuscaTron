@@ -328,6 +328,15 @@ class RevisionIndependiente(AvisoQueSube):
         with bd.conecta() as c:
             return c.execute("SELECT precio, avisado, motivo FROM avisos WHERE oculto=0 ORDER BY ts DESC").fetchone()
 
+    def _vig_tg(self):
+        sid, seg = self._vig()
+        seg["canales"] = "app,telegram"
+        return sid, seg
+
+    def _envia(self, seg, n, ts, ok):
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": None if ok else "sin red"}):
+            seguimiento._envia_avisos(seg, n, ts)
+
     def _limpia(self, sid, seg, precio, **x):
         _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": precio, **x}], 100,
                     motor.modo_idioma(bool(seg["castellano"]), seguimiento.opciones_de(seg).get("idioma")))
@@ -850,15 +859,6 @@ class SeptimaRevision(RevisionIndependiente):
 class OctavaRevision(RevisionIndependiente):
     """v0.25.52: lo que encontró la revisión de código de v0.25.51."""
 
-    def _vig_tg(self):
-        sid, seg = self._vig()
-        seg["canales"] = "app,telegram"
-        return sid, seg
-
-    def _envia(self, seg, n, ts, ok):
-        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": None if ok else "sin red"}):
-            seguimiento._envia_avisos(seg, n, ts)
-
     def test_lo_avisado_es_el_precio_con_el_que_te_llego(self):
         sid, seg = self._vig_tg()
         x = {"url": "u", "tienda": "a.es", "titulo": "X"}
@@ -929,7 +929,7 @@ class OctavaRevision(RevisionIndependiente):
 
 
 
-class NovenaRevision(OctavaRevision):
+class NovenaRevision(RevisionIndependiente):
     """v0.25.53: lo que encontró la revisión de código de v0.25.52."""
 
     def test_sin_token_no_cuenta_como_que_te_llego(self):
@@ -954,6 +954,39 @@ class NovenaRevision(OctavaRevision):
         with bd.conecta() as c:
             avisados = sorted(r[0] for r in c.execute("SELECT avisado FROM avisos WHERE oculto=0"))
         self.assertEqual(avisados, sorted([15 + i for i in range(10)] + [30, 31]))   # los 10 del mensaje, a su precio; los 2 resumidos, no
+
+
+class DecimaRevision(RevisionIndependiente):
+    """v0.25.54: lo que encontró la revisión de código de v0.25.53."""
+
+    def test_un_token_revocado_no_se_reintenta_para_siempre(self):
+        sid, seg = self._vig_tg()
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100)
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "HTTP Error 401: Unauthorized"}):
+            seguimiento._envia_avisos(seg, n, 100)
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT pendiente FROM avisos").fetchone()[0], 0)
+        from buscatron import notifica
+        for e, perm in (("HTTP Error 400: Bad Request", True), ("HTTP Error 403: Forbidden", True), ("falta el token o el chat de Telegram", True),
+                        ("HTTP Error 429: Too Many Requests", False), ("HTTP Error 502: Bad Gateway", False), ("<urlopen error timed out>", False)):
+            self.assertEqual(notifica.permanente(e), perm, e)
+
+    def test_te_llego_solo_lo_que_sale_en_el_mensaje(self):
+        sid, seg = self._vig_tg()
+        res = [{"url": f"u{i}", "tienda": f"t{i}.es", "titulo": "Titan loco", "precio": 30 + i, "grupo": "g"} for i in range(6)]
+        n = _revisa_con(sid, seg, res, 100)
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "sin red"}):
+            seguimiento._envia_avisos(seg, n, 100)
+        res = [dict(x, precio=x["precio"] - 10) for x in res]         # reintento, todos más baratos
+        self._envia(seg, _revisa_con(sid, seg, res, 200), 200, ok=True)
+        with bd.conecta() as c:
+            avisados = sorted(r[0] for r in c.execute("SELECT avisado FROM avisos WHERE oculto=0"))
+        self.assertEqual(avisados, [20, 21, 22, 23, 34, 35])          # la oferta y las 3 que se nombran; las otras 2, no
+
+    def test_cartas_y_dados_en_el_nombre_de_una_web(self):
+        for tienda, sale in (("mundocartas.es", True), ("dadosycubitos.es", True), ("cartas-y-dados.es", True), ("lacasadelosdados.es", True),
+                             ("cartasdeamor.com", False), ("tarot-cartas.es", False), ("papelcartas.es", False), ("cuidadosdelapiel.es", False)):
+            self.assertEqual(bool(motor.JUEGO_WEB.search(tienda)), sale, tienda)
 
 
 if __name__ == "__main__":

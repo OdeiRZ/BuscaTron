@@ -11,7 +11,8 @@ from email.message import EmailMessage
 from . import ajustes
 
 
-LIMITE_TELEGRAM = 120     # segundos para mandar un mensaje con sus reintentos (aprox.: cada envío puede tardar hasta 20 s más)
+LIMITE_TELEGRAM = 120     # segundos para los reintentos de un mensaje: pasado esto no se espera ni se reintenta más (un envío
+                          # ya empezado puede tardar más: el tiempo límite de urllib es por cada espera de la conexión)
 CANALES = ("telegram", "correo")       # por dónde se puede avisar, además de la pestaña Avisos
 MAX_TELEGRAM = 4000        # Telegram rechaza los mensajes de más de 4096 caracteres
 
@@ -35,9 +36,10 @@ def trocea(texto, n=MAX_TELEGRAM):
 
 
 def _envia_trozo(url, datos, queda):
-    """Un envío a Telegram. El tiempo límite de urllib es por cada espera de la conexión (no por el envío entero): por eso
-    el límite del mensaje es aproximado. Se deja así a propósito: cortar un envío en marcha no lo para, puede llegar igual
-    y la siguiente revisión lo repetiría."""
+    """Un envío a Telegram. El tiempo límite de urllib es por cada espera de la conexión (no por el envío entero), así que
+    un envío lento puede pasar de LIMITE_TELEGRAM. Se deja así a propósito: cortar un envío en marcha no lo para (puede
+    llegar igual). Si Telegram acepta el mensaje pero tarda más de 20 s en contestar, se toma como fallo y puede llegar
+    repetido: es raro y es mejor que perder el aviso."""
     with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=min(20, queda)) as r:
         return json.load(r)
 
@@ -118,6 +120,14 @@ def correo(asunto, texto, a=None):
         if a["smtp_usuario"]:
             s.login(a["smtp_usuario"], a["smtp_clave"])
         s.send_message(m)
+
+
+def permanente(error):
+    """¿Un error de envío que no se arregla insistiendo? Falta el token o el chat, Telegram lo rechaza (400, 401, 403, 404:
+    token revocado, chat que no existe…) o el correo no acepta el usuario. Lo pasajero (sin red, 429, 5xx) sí se reintenta."""
+    e = error or ""
+    return ("falta" in e or "rechazó" in e or "Authentication" in e or "authentication" in e
+            or any(f"HTTP Error {c}" in e for c in (400, 401, 403, 404)))
 
 
 def envia(canales, asunto, texto):

@@ -3,14 +3,26 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.54] - 2026-12-23
+
+### Corregido (décima revisión de código)
+- Un error de envío que no se arregla insistiendo (token revocado, chat que no existe, Telegram que rechaza el mensaje, usuario de correo no válido) ya no deja el aviso pendiente para siempre: antes se reintentaba en cada revisión y gastaba lecturas de fichas.
+- «Te llegó» cuenta solo lo que sale en el mensaje: de cada producto, su oferta y las otras 3 que se nombran.
+- Webs de cartas y dados por su nombre, regla fija: «dados» al principio, tras un guion o tras mundo/tienda/todo/reino/club/casade(los); «cartas» solo tras mundo/tienda/todo/reino/club (no «cartasdeamor» ni «tarot-cartas»).
+- Una consulta menos al elegir qué fichas leer, y las pruebas de la novena revisión ya no repiten las de la octava.
+
+### Sin cambiar, a propósito
+- Si una vigilada no tiene token de Telegram, sus avisos no se reintentan: al ponerlo no te llegan de golpe los de antes (como hasta ahora).
+- El límite de Telegram no corta un envío ya empezado (cortarlo no lo para y podía llegar repetido).
+
 ## [0.25.53] - 2026-12-23
 
 ### Corregido (novena revisión de código)
-- Telegram vuelve a enviar sin hilos aparte: cortar un envío en marcha no lo paraba (podía llegar igual y repetirse en la siguiente revisión) y retrasaba el cierre de BuscaTron. El límite del mensaje queda en unos 2 minutos (cada envío puede tardar hasta 20 s más).
+- Telegram vuelve a enviar sin hilos aparte: cortar un envío en marcha no lo paraba (podía llegar igual y repetirse en la siguiente revisión) y retrasaba el cierre de BuscaTron. Pasados 2 minutos ya no se espera ni se reintenta más, pero un envío ya empezado puede tardar más (el tiempo límite de urllib es por cada espera de la conexión).
 - Un aviso solo cuenta como «te llegó» si llegó por algún canal y salió en el mensaje: sin token de Telegram ya no se da por avisado (ni se reintenta en bucle), y los que van resumidos en «… y N productos más» no cambian su precio avisado.
 - Los avisos pendientes sin canal vuelven a la cola de fichas (al final): no se deciden solo con lo que dice el listado.
 - Webs de cartas y dados por su nombre: también al principio o tras un guion («dadosycubitos», «cartas-y-dados», «lacasadelosdados»).
-- La lista de canales válidos vive en notifica.envia.
+- notifica.envia solo usa los canales que conoce (la prueba de aviso ya no los filtra aparte).
 
 ## [0.25.52] - 2026-12-23
 
