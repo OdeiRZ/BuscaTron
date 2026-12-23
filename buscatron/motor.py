@@ -880,7 +880,7 @@ def rellena_claves():
 def historial_producto(grupo, filtro=None):
     """El mejor precio del producto en cualquier tienda (nuevo, con stock, sin preventas), hora a hora. Por horas y no por
     búsqueda: una búsqueda parcial (p. ej. al pegar resultados se consulta solo esa tienda) no debe parecer una subida.
-    `filtro(fila)`: desde una vigilada, solo lo que cumple sus filtros (un «inserto compatible con…» no es el juego)."""
+    `filtro(filas)`: desde una vigilada, solo lo que cumple sus filtros (un «inserto compatible con…» no es el juego)."""
     segunda = {t["host"] for t in cfg.carga() if t.get("tipo") == "segunda_mano"}
     with bd.conecta() as c:
         if grupo.startswith("f:"):
@@ -900,7 +900,7 @@ def historial_producto(grupo, filtro=None):
             filas = [dict(r) for r in c.execute("SELECT ts, precio, titulo, tienda, url FROM precios WHERE agotado=0 AND preventa=0 AND clave IN (%s)"
                                                 % ",".join("?" * len(claves)), claves)]
     if filtro:
-        filas = [f for f in filas if filtro(f)]
+        filas = filtro(filas)
     puntos = {}
     for f in filas:
         if f["tienda"] in segunda:

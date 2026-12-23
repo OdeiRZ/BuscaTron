@@ -120,16 +120,49 @@ class PlantillaConTildes(unittest.TestCase):
 
 
 class HistorialDeLaVigilada(AvisoQueSube):
-    def test_sin_lo_que_descarta(self):
-        from buscatron import web
-        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "excluir": "inserto", "pmin": 20})
+    def _precio(self, titulo, p, url=None, tienda="t.es", ts=1):
         with bd.conecta() as c:
-            for t, p in (("El Destino de la Comunidad", 59.28), ("Inserto compatible con El Destino de la Comunidad", 10.16)):
-                c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(1,'x','t.es',?,?,?,0,NULL,0)", (t, t, p))
-        g = "f:destino de la comunidad"
-        self.assertEqual(min(p["precio"] for p in motor.historial_producto(g)["puntos"]), 10.16)
-        self.assertEqual(min(p["precio"] for p in motor.historial_producto(g, web._filtro_vigilada(str(sid)))["puntos"]), 59.28)
-        self.assertIsNone(web._filtro_vigilada("no"))
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,'x',?,?,?,?,0,NULL,0)",
+                      (ts, tienda, titulo, url or titulo, p))
+
+    def _min_max(self, sid, g="f:destino de la comunidad"):
+        pts = motor.historial_producto(g, seguimiento.filtro_historial(str(sid)))["puntos"]
+        return (min(p["precio"] for p in pts), max(p["precio"] for p in pts)) if pts else None
+
+    def test_sin_lo_que_descarta(self):
+        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "excluir": "inserto", "pmin": 20})
+        self._precio("El Destino de la Comunidad", 59.28)
+        self._precio("Inserto compatible con El Destino de la Comunidad", 10.16)
+        self.assertEqual(min(p["precio"] for p in motor.historial_producto("f:destino de la comunidad")["puntos"]), 10.16)
+        self.assertEqual(self._min_max(sid), (59.28, 59.28))
+
+    def test_no_corta_por_su_precio_maximo(self):
+        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "pmax": 39})
+        self._precio("El Destino de la Comunidad", 59)
+        self._precio("El Destino de la Comunidad", 38, url="u2", ts=7200)
+        self.assertEqual(self._min_max(sid), (38, 59))
+
+    def test_idioma_ocultos_y_webs_descartadas(self):
+        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "castellano": True})
+        self._precio("El Destino de la Comunidad", 40)
+        self._precio("Destino de la Comunidad English edition", 25, url="en")
+        self._precio("El Destino de la Comunidad", 20, url="lk", tienda="ludoku.com")
+        self.assertEqual(self._min_max(sid), (40, 40))
+        with bd.conecta() as c:
+            c.execute("INSERT INTO ignorados(clave,titulo,ts) VALUES(?,?,1)", (motor.clave_producto("El Destino de la Comunidad"), "x"))
+        self.assertIsNone(self._min_max(sid))
+
+    def test_seg_raro_no_rompe(self):
+        for v in ("no", "", "99999999999999999999", "-1"):
+            self.assertIsNone(seguimiento.filtro_historial(v))
+
+
+class ReferenciaSoloJuegoNuevo(WebsFueraDeLaLista):
+    def test_segunda_mano_y_desactivadas_no_son_referencia(self):
+        lista = [{"host": "mesa.es"}, {"host": "www.milanuncios.com", "tipo": "segunda_mano"}, {"host": "vieja.es", "activa": False}]
+        with mock.patch.object(motor.cfg, "carga", return_value=lista):
+            self.assertEqual(seguimiento._tus_tiendas(referencia=True), {"mesa.es"})
+            self.assertEqual(seguimiento._tus_tiendas(), {"mesa.es", "milanuncios.com", "vieja.es"})
 
 
 if __name__ == "__main__":

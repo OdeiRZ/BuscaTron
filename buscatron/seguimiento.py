@@ -286,8 +286,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         por_grupo.setdefault(g["grupo"], {}).setdefault(v["tienda"], v["precio"])
     medianas = {g: statistics.median(p.values()) for g, p in por_grupo.items() if g and len(p) >= 3}
     # lo más barato de cada producto en TUS tiendas: una web desconocida muy por debajo suele ser una tienda falsa
-    # (solo tiendas de tu lista: una web de fuera vista en una revisión anterior no sirve de referencia)
-    mias = {_host(t["host"]) for t in motor.cfg.carga()}
+    # (solo tus tiendas activas de juego nuevo: ni una web de fuera vista en una revisión anterior ni un usado de segunda mano)
+    mias = _tus_tiendas(referencia=True)
     min_mio = {g: min(v for t, v in p.items() if _host(t) in mias) for g, p in por_grupo.items() if any(_host(t) in mias for t in p)}
     for x in res:
         x["_ts"] = ts
@@ -588,7 +588,7 @@ def mi_lista():
     from . import importar
     objs = motor.objetivos()
     tiendas_ = {t["host"]: t for t in motor.cfg.carga()}
-    mias = {_host(h) for h in tiendas_}
+    mias = _tus_tiendas()
     manuales = [h for h, t in tiendas_.items() if (t.get("manual") or motor.cfg.nunca(h)) and (t.get("activa", True) or t.get("bloqueo"))]
     ocultos = set(motor.ignorados())
     with bd.conecta() as c:
@@ -652,6 +652,13 @@ def mi_lista():
 def _host(t):
     t = (t or "").lower()
     return t[4:] if t.startswith("www.") else t
+
+
+def _tus_tiendas(referencia=False):
+    """Las tiendas de tu lista (sin «www.»). referencia=True: solo las que sirven para comparar el precio de un juego
+    nuevo (activas, o bloqueadas con lo pegado, y que no son de segunda mano)."""
+    return {_host(t["host"]) for t in motor.cfg.carga()
+            if not referencia or ((t.get("activa", True) or t.get("bloqueo")) and t.get("tipo") != "segunda_mano")}
 
 
 def tiendas_caidas(informe):
@@ -765,6 +772,42 @@ def cumple(seg, titulo, precio=None, tienda=None):
     if precio is not None and ((seg.get("pmin") is not None and precio < seg["pmin"]) or (seg.get("pmax") is not None and precio > seg["pmax"])):
         return False
     return True
+
+
+def filtro_historial(seg_id):
+    """Para el historial abierto desde una vigilada (Mi lista, Avisos): una función que deja de una lista de precios solo
+    lo que esa vigilada contaría como su juego, con las mismas reglas que Mi lista: sus palabras («Solo títulos con»,
+    «Descarta»…), el idioma, sin productos ocultados (🚫) ni webs descartadas. Sin su rango de precio: el historial
+    tiene que poder enseñar que estuvo más caro. None si no hay tal vigilada."""
+    try:
+        with bd.conecta() as c:
+            fila = c.execute("SELECT * FROM seguimientos WHERE id=?", (int(seg_id),)).fetchone()
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if not fila:
+        return None
+    seg = dict(fila)
+    seg["opciones"] = opciones_de(seg)          # una vez, no en cada fila
+    modo = motor.modo_idioma(bool(seg["castellano"]), seg["opciones"].get("idioma"))
+    ocultos = set(motor.ignorados())
+
+    def filtra(filas):
+        idi = motor.idiomas_de_fichas([f["url"] for f in filas]) if modo != "todos" else {}
+        vale = {}
+        out = []
+        for f in filas:
+            k = (f["titulo"], f["tienda"])
+            if k not in vale:
+                vale[k] = (not _descartada(f["tienda"]) and motor.clave_producto(f["titulo"]) not in ocultos
+                           and cumple(seg, f["titulo"], None, f["tienda"]))
+            if not vale[k]:
+                continue
+            if modo != "todos" and not (motor.permite(idi[f["url"]], True, modo) if f["url"] in idi
+                                        else motor.permite(*motor.idioma_de(f["titulo"]), modo)):
+                continue
+            out.append(f)
+        return out
+    return filtra
 
 
 def _fuera_de_objetivo(seg, aviso):

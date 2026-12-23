@@ -245,17 +245,11 @@ def direccion_https(puerto):
 
 
 
-def _filtro_vigilada(seg_id):
-    """El historial abierto desde una vigilada (Mi lista, Avisos): solo lo que cumple sus filtros de ahora."""
-    try:
-        with seguimiento.bd.conecta() as c:
-            seg = c.execute("SELECT * FROM seguimientos WHERE id=?", (int(seg_id),)).fetchone()
-    except (ValueError, TypeError):
-        return None
-    if not seg:
-        return None
-    seg = dict(seg)
-    return lambda f: seguimiento.cumple(seg, f["titulo"], f["precio"], f["tienda"])
+def _historial(q):
+    """El historial de un producto (grupo) o de una oferta (url). Desde una vigilada (seg), solo lo que ella contaría."""
+    if q.get("grupo"):
+        return motor.historial_producto(q["grupo"][0], seguimiento.filtro_historial(q.get("seg", [""])[0]))
+    return motor.historial_de(q.get("url", [""])[0])
 
 class Handler(BaseHTTPRequestHandler):
     def _enviar(self, cuerpo, tipo, codigo=200, cabeceras=None):
@@ -302,9 +296,7 @@ class Handler(BaseHTTPRequestHandler):
         rutas = {"/api/tiendas": cfg.carga, "/api/progreso": progreso.lista, "/api/rebajas": lambda: historico.proxima_campana(), "/api/compartido": recoge_compartido, "/api/milista": seguimiento.mi_lista, "/api/seguimientos": seguimiento.lista, "/api/avisos": seguimiento.avisos,
                  "/api/ajustes": ajustes.publico, "/api/red": self._red, "/api/avisos_vistos": lambda: {"hasta": seguimiento.marca_vistos(0)},
                  "/api/arranque": lambda: {"disponible": arranque.disponible(), "activo": arranque.activo()},
-                 "/api/historial": lambda: (motor.historial_producto(parse_qs(url.query)["grupo"][0], _filtro_vigilada(parse_qs(url.query).get("seg", [""])[0]))
-                                            if parse_qs(url.query).get("grupo")
-                                            else motor.historial_de(parse_qs(url.query).get("url", [""])[0])),
+                 "/api/historial": lambda: _historial(parse_qs(url.query)),
                  "/api/objetivos": lambda: [dict(o, vigilan=seguimiento.cubren(o["titulo"], o["precio"])) for o in motor.objetivos().values()],
                  "/api/servicio": servicio.estado, "/api/historico_vigiladas": referencia.por_vigilada,
                  "/api/referencia": lambda: referencia.resumen("vigiladas" if parse_qs(url.query).get("ambito") == ["vigiladas"] else "avisos",
