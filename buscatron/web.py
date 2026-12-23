@@ -135,11 +135,16 @@ def lanza_busqueda(c):
     """Empieza una búsqueda en segundo plano y devuelve su número al instante. La página la consulta con
     /api/trabajo: así, si el móvil corta la conexión (pantalla bloqueada, otra app, recarga), la búsqueda sigue."""
     tid = os.urandom(8).hex()
+    firma = json.dumps({k: v for k, v in c.items() if k != "asincrono"}, sort_keys=True, ensure_ascii=False)
     with _cerrojo_trabajos:
         ahora = time.time()
         for k in [k for k, v in TRABAJOS.items() if ahora - v["ts"] > VIDA_TRABAJO]:
             del TRABAJOS[k]
-        TRABAJOS[tid] = {"estado": "buscando", "ts": ahora}
+        # La misma búsqueda ya en marcha (la página la reintenta si se pierde la respuesta): se sigue esa, no se lanza otra
+        ya = next((k for k, v in TRABAJOS.items() if v.get("firma") == firma and v["estado"] == "buscando"), None)
+        if ya:
+            return {"trabajo": ya}
+        TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "firma": firma}
 
     def corre():
         try:
@@ -158,7 +163,7 @@ def estado_trabajo(tid):
         t = TRABAJOS.get(tid)
         if not t:
             return {"estado": "desconocido"}          # p. ej. BuscaTron se reinició: la página recurre a la última guardada
-        return {k: v for k, v in t.items() if k != "ts"}
+        return {k: v for k, v in t.items() if k not in ("ts", "firma")}
 
 
 # Parámetros con los que las tiendas suelen llevar lo buscado en la dirección

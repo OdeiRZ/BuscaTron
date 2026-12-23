@@ -273,5 +273,27 @@ class Auditoria23b(AvisoQueSube):
         self.assertEqual([c.args[0] for c in lee.call_args_list], ["https://otra.es/p"])
 
 
+class BusquedaRepetida(unittest.TestCase):
+    def test_la_misma_busqueda_en_marcha_no_se_lanza_otra_vez(self):
+        import threading
+        from buscatron import web
+        suelta, llamadas = threading.Event(), []
+        def busca(c):
+            llamadas.append(c["q"])
+            suelta.wait(5)
+            return {"resultados": []}
+        with mock.patch.object(web, "busca", busca), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
+            a = web.lanza_busqueda({"q": "titan", "asincrono": True})
+            b = web.lanza_busqueda({"q": "titan", "asincrono": True})
+            c = web.lanza_busqueda({"q": "otra", "asincrono": True})
+            time.sleep(0.3)
+            suelta.set()
+            time.sleep(0.3)
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        self.assertEqual(sorted(llamadas), ["otra", "titan"])
+        self.assertNotIn("firma", web.estado_trabajo(a["trabajo"]))
+
+
 if __name__ == "__main__":
     unittest.main()

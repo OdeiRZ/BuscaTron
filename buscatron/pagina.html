@@ -591,8 +591,11 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const euro=n=>Number(n).toFixed(2).replace('.',',')+' €';
 const fecha=t=>t?new Date(t*1000).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'nunca';
+// Si se pierde la conexión se reintenta una vez, salvo lo que no se puede repetir sin efecto: guardar una vigilada nueva
+// (saldría dos veces) o el mensaje de prueba (llegaría dos veces). Una búsqueda repetida la junta el servidor con la que ya va.
+const SIN_REINTENTO=new Set(['seguimientos','prueba_aviso','servicio']);
 const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefined?{}:{method:'POST',body:JSON.stringify(cuerpo)});
-  let r;try{r=await pide();}catch(e){await new Promise(z=>setTimeout(z,1200));r=await pide();}
+  let r;try{r=await pide();}catch(e){if(cuerpo!==undefined&&SIN_REINTENTO.has(ruta))throw e;await new Promise(z=>setTimeout(z,1200));r=await pide();}
   try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`};}};
 let tiendas=[],segs=[],tt;
 function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('v'),2600);}
@@ -1378,7 +1381,7 @@ function editaSeg(id){const s=segs.find(x=>x.id===id);sinTiendas=new Set((s.opci
 async function pausa(id){const s=segs.find(x=>x.id===id);const l=await api('seguimientos',{accion:'guardar',...s,activo:!s.activo,sin_agotados:!!s.sin_agotados});
   if(l.error){aviso(l.error);return;}pintaSeg(l);
   aviso(s.activo?'En pausa: no se revisará sola hasta que la reanudes (no se borra nada)'
-    :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisa ahora mismo y luego cada ${s.cada_horas} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
+    :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min) y luego cada ${s.cada_horas} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
 async function borraSeg(id){if(confirm('¿Dejar de vigilar esta búsqueda? Se borran también sus avisos; el historial de precios se conserva.'))pintaSeg(await api('seguimientos',{accion:'borrar',id}));}
 async function revisa(id,b){setTimeout(sigueProgreso,800);esperando[id]=(segs.find(x=>x.id===id)||{}).ultima||0;
   b.disabled=true;b.textContent='Buscando… (unos minutos)';
