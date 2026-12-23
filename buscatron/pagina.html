@@ -438,7 +438,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
         <div><label for="s-pmin">Precio mínimo (€)</label><input type="number" id="s-pmin" inputmode="decimal" step="0.01" min="0"></div>
         <div><label for="s-pmax">Precio máximo (€)</label><input type="number" id="s-pmax" inputmode="decimal" step="0.01" min="0"></div>
         <div><label for="s-objetivo">Avisarme si cuesta como mucho (€)</label><input type="number" id="s-objetivo" inputmode="decimal" step="0.01" min="0" placeholder="vacío = el precio máximo"></div>
-        <div><label for="s-hist">… o si está este % por debajo de su precio habitual</label><input type="number" id="s-hist" inputmode="numeric" min="0" max="90" placeholder="15"></div>
+        <div><label for="s-hist">… o si está este % por debajo de su precio habitual (nunca por encima de tu objetivo)</label><input type="number" id="s-hist" inputmode="numeric" min="0" max="90" placeholder="15"></div>
         <div><label for="s-horas">Revisar sola cada (horas)</label><input type="number" id="s-horas" inputmode="decimal" step="0.25" min="0.25" value="12"></div>
       </div>
       <label class="sw"><input type="checkbox" id="s-sinag" checked> Ocultar los agotados</label>
@@ -516,7 +516,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
       <div><label for="a-chat">Chat ID</label><input type="text" id="a-chat" inputmode="numeric"></div>
     </div>
     <div class="acciones"><button type="button" class="sec" id="a-det">Detectar chat</button><button type="button" class="sec" id="a-prueba-tg">Enviar prueba</button></div>
-    <p class="ayuda">También puedes escribirle al bot: <b>/buscar civil war</b> (o solo «civil war») te manda los 5 productos más baratos; <b>/vigiladas</b>, tus búsquedas vigiladas; <b>/revisar</b>, las revisa ahora. Solo responde a tu chat, con BuscaTron abierto en el ordenador.</p>
+    <p class="ayuda">También puedes escribirle al bot: <b>/buscar civil war</b> te manda los 5 productos más baratos; <b>/vigiladas</b>, tus búsquedas vigiladas; <b>/revisar</b>, las revisa ahora. Solo responde a tu chat, con BuscaTron abierto en el ordenador.</p>
   </div>
   <div class="card">
     <h2>✉️ Correo (SMTP)</h2>
@@ -1317,7 +1317,7 @@ function tarjetaSeg(s){
   const obj=s.objetivo_juego!=null?s.objetivo_juego:s.objetivo,tope=s.pmax!=null&&(obj==null||s.pmax<obj);
   const avisaA=tope?s.pmax:obj;
   const porque=tope?(obj!=null?` (su precio máximo: tu 🎯 de ${euro(obj)} queda por encima)`:' (su precio máximo)'):s.objetivo_juego!=null?' (tu 🎯 de este juego)':'';
-  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${porque}`,s.bajo_historico&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'nunca (no tiene condición de aviso: solo guarda el historial de precios)';
+  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${porque}`,s.bajo_historico&&avisaA==null&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'nunca (no tiene condición de aviso: solo guarda el historial de precios)';
   const canales=s.canales.split(',').map(c=>({app:'pestaña Avisos',telegram:'Telegram',correo:'correo'}[c]||c)).join(' y ');
   const est=revisando(s)?'<span class="tag run estado-seg">Revisándose…</span>':s.activo?'<span class="tag ok estado-seg">Activa</span>':'<span class="tag estado-seg">En pausa</span>';
   const rango=`${s.pmin!=null?` · desde ${euro(s.pmin)}`:''}${s.pmax!=null?` · hasta ${euro(s.pmax)}`:''}`;

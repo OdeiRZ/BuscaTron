@@ -1,6 +1,7 @@
 """Envío de avisos por Telegram y correo (solo biblioteca estándar)."""
 import json
 import smtplib
+import time
 import urllib.parse
 import urllib.request
 from email.message import EmailMessage
@@ -34,12 +35,20 @@ def telegram(texto, a=None):
     if not (a["telegram_token"] and a["telegram_chat"]):
         raise ValueError("falta el token o el chat de Telegram")
     url = f"https://api.telegram.org/bot{a['telegram_token']}/sendMessage"
-    for trozo in trocea(texto):
+    for i, trozo in enumerate(trocea(texto)):
         datos = urllib.parse.urlencode({"chat_id": a["telegram_chat"], "text": trozo,
                                         "disable_web_page_preview": "true"}).encode()
-        with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=20) as r:
-            if not json.load(r).get("ok"):
-                raise RuntimeError("Telegram rechazó el mensaje")
+        # Si ya salió algún trozo, el que falla se reintenta: si no, la siguiente revisión reenviaba el mensaje entero
+        for intento in range(3 if i else 1):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=20) as r:
+                    if not json.load(r).get("ok"):
+                        raise RuntimeError("Telegram rechazó el mensaje")
+                break
+            except Exception:
+                if intento == (2 if i else 0):
+                    raise
+                time.sleep(3)
 
 
 def detectar_chat(a=None):

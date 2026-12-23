@@ -223,7 +223,8 @@ def _motivo(c, seg, x):
             return cuesta + f", por debajo de tu objetivo para este producto de {propio:.2f} €".replace(".", ",")
     elif objetivo_de(seg) is not None and p <= objetivo_de(seg):
         return cuesta + f", por debajo de tu objetivo de {objetivo_de(seg):.2f} €".replace(".", ",")
-    if seg["bajo_historico"]:
+    tope = propio if propio is not None else objetivo_de(seg)      # tu límite: ningún motivo avisa por encima de él
+    if seg["bajo_historico"] and (tope is None or p <= tope):
         previos = [r[0] for r in c.execute(
             "SELECT precio FROM precios WHERE url=? AND ts < ? AND agotado=0 AND preventa=0",
             (x["url"], min(x["_ts"], x.get("importado") or x["_ts"])))]       # lo pegado: solo lo visto antes de pegarlo
@@ -235,7 +236,6 @@ def _motivo(c, seg, x):
     if not x.get("agotado") and not x.get("importado"):
         ult = c.execute("SELECT agotado FROM precios WHERE url=? AND ts < ? AND seg_id=? ORDER BY ts DESC LIMIT 1",
                         (x["url"], x["_ts"], seg.get("id"))).fetchone()
-        tope = x.get("objetivo_producto") or objetivo_de(seg)
         if ult and ult[0] and (tope is None or p <= tope):
             return f"vuelve a estar disponible a {x['precio']:.2f} €".replace(".", ",")
     return None

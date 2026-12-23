@@ -1,6 +1,7 @@
 """v0.25.29: un aviso cuya oferta sube de precio dice el precio de ahora (o se quita si ya no cumple)."""
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -163,6 +164,75 @@ class ReferenciaSoloJuegoNuevo(WebsFueraDeLaLista):
         with mock.patch.object(motor.cfg, "carga", return_value=lista):
             self.assertEqual(seguimiento._tus_tiendas(referencia=True), {"mesa.es"})
             self.assertEqual(seguimiento._tus_tiendas(), {"mesa.es", "milanuncios.com", "vieja.es"})
+
+
+class Auditoria23(AvisoQueSube):
+    """v0.25.41: segunda auditoría del 23/12."""
+
+    def _seg(self, **k):
+        sid = seguimiento.guarda({"consulta": "x", "bajo_historico": "15", **k})
+        with bd.conecta() as c:
+            for i in range(5):                   # precio habitual: 80
+                c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,?,?,?,?,?,0,?,0)",
+                          (i, "x", "t", "X", "u", 80, sid))
+            return c, dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
+
+    def test_quince_por_ciento_nunca_por_encima_del_objetivo(self):
+        c, seg = self._seg(objetivo="59")
+        with bd.conecta() as c:
+            self.assertIsNone(seguimiento._motivo(c, seg, {"url": "u", "precio": 65, "_ts": 100}))          # −19 %, pero > 59
+            self.assertIn("objetivo", seguimiento._motivo(c, seg, {"url": "u", "precio": 58, "_ts": 100}))
+            sin = dict(seg, objetivo=None, pmax=None)
+            self.assertIn("precio habitual", seguimiento._motivo(c, sin, {"url": "u", "precio": 65, "_ts": 100}))
+            # el 🎯 del producto también es tu límite
+            self.assertIsNone(seguimiento._motivo(c, sin, {"url": "u", "precio": 65, "_ts": 100, "objetivo_producto": 60}))
+
+    def test_ficha_rechazada_cuenta_como_rechazo(self):
+        motor._rechazos.clear()
+        t = {"host": "t.es"}
+        with mock.patch.object(motor.fetch, "get", return_value=(403, "")):
+            for u in ("https://t.es/a", "https://t.es/b"):
+                motor.ficha({"url": u, "tienda": "t.es"}, [t])
+        self.assertGreater(motor.caida_hasta("t.es"), time.time())        # dos 403: espera como si no respondiera
+        motor._rechazos.clear()
+        motor._caidas.clear()
+
+    def test_telegram_reintenta_el_trozo_que_falla(self):
+        from buscatron import notifica
+        llamadas = []
+
+        class R:
+            def __init__(self, ok): self.ok = ok
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}' if self.ok else b'{"ok": false}'
+
+        def abre(req, timeout=0):
+            llamadas.append(1)
+            if len(llamadas) == 2:
+                raise OSError("red")
+            return R(True)
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep"):
+            notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertEqual(len(llamadas), 3)        # 1.º trozo, 2.º falla, 2.º otra vez
+
+    def test_bot_solo_busca_con_la_orden(self):
+        from buscatron import telegram_bot
+        with mock.patch.object(telegram_bot, "buscar") as b, mock.patch.object(telegram_bot, "responde") as r:
+            telegram_bot.atiende("gracias")
+            b.assert_not_called()
+            self.assertIn("/buscar gracias", r.call_args[0][0])
+            telegram_bot.atiende("/buscar civil war")
+            b.assert_called_once_with("civil war")
+
+    def test_web_de_fuera_sin_lo_que_no_es_un_juego(self):
+        from buscatron import abierta
+        webs = [{"titulo": "Zapatillas Vantage talla 42", "precio": 50, "url": "https://w.es/z", "agotado": False, "tienda": "w.es"},
+                {"titulo": "Vantage juego de mesa", "precio": 50, "url": "https://w.es/j", "agotado": False, "tienda": "w.es"},
+                {"titulo": "Reloj Vantage", "precio": 50, "url": "https://w.es/r", "agotado": False, "tienda": "w.es"}]
+        with mock.patch.object(motor.cfg, "carga", return_value=[]), mock.patch.object(abierta, "busca", return_value=(webs, None)),              mock.patch.object(motor, "corrige_stock"):
+            res, _ = motor.buscar("vantage", abierta=True, hosts=[])
+        self.assertEqual([x["url"] for x in res], ["https://w.es/j"])
 
 
 if __name__ == "__main__":

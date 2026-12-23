@@ -391,6 +391,8 @@ def verifica_idioma(x, lista=None):
             st, html = fetch.get(x["url"], timeout=20)
     except Exception:
         return None
+    if st in (401, 403, 429):
+        registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:
         return None
     valor = extract.idioma_pagina(html)
@@ -432,6 +434,8 @@ def ficha(x, lista=None):
             st, html = fetch.get(x["url"], timeout=20)
     except Exception:
         st = None
+    if st in (401, 403, 429):     # la ficha también cuenta: insistir contra un rechazo es lo que acaba en bloqueo
+        registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:                 # se recuerda el fallo un rato: si no, se pediría otra vez en cada búsqueda
         with bd.conecta() as c:
             c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) "     # el idioma ya leído se conserva
@@ -1111,7 +1115,8 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         items, info = web.busca(consulta, region=region, excluir_hosts=conocidos, castellano=(modo != "todos"), nav=nav)
         kept = 0
         for x in items:
-            if pasa(x):
+            n = extract.normaliza(x["titulo"])
+            if pasa(x) and not es_no_juego(x["titulo"]) and not (exige_juego(consulta) and not JUEGO.search(n)):    # como una generalista
                 x["origen"], x["tipo"] = "web", tipo_de(x["titulo"])
                 res.append(x)
                 kept += 1

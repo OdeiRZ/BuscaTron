@@ -87,9 +87,11 @@ class Bot(unittest.TestCase):
     def test_ordenes(self):
         with mock.patch.object(telegram_bot, "buscar") as b:
             telegram_bot.atiende("/buscar civil war")
-            telegram_bot.atiende("era de apocalipsis")
             telegram_bot.atiende("/buscar@BuscaTronBot  titan loco ")
-            self.assertEqual([c.args[0] for c in b.call_args_list], ["civil war", "era de apocalipsis", "titan loco"])
+            self.assertEqual([c.args[0] for c in b.call_args_list], ["civil war", "titan loco"])
+            telegram_bot.atiende("era de apocalipsis")         # sin /buscar no consulta tus tiendas (v0.25.41)
+            self.assertEqual(b.call_count, 2)
+        self.assertIn("/buscar era de apocalipsis", self.enviados.pop())
         telegram_bot.atiende("/start")
         telegram_bot.atiende("/nose")
         telegram_bot.atiende("/buscar")

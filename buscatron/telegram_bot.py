@@ -1,5 +1,5 @@
 """Órdenes por Telegram: escribe al bot y contesta. Solo obedece al chat configurado en Ajustes; cualquier otro se ignora.
-  /buscar <texto>   busca en tus tiendas y responde con los 5 productos más baratos (también vale escribir el texto sin más)
+  /buscar <texto>   busca en tus tiendas y responde con los 5 productos más baratos
   /vigiladas        tus búsquedas vigiladas, su última revisión y la próxima
   /revisar          revisa ahora todas las búsquedas vigiladas activas (los avisos llegan como siempre)
   /ayuda            esta ayuda"""
@@ -15,7 +15,7 @@ from . import ajustes, motor, notifica, seguimiento, servicio
 ultimo_chat = None          # último chat que escribió al bot (lo usa «Detectar chat» en Ajustes)
 _ocupado = threading.Lock()
 AYUDA = ("BuscaTron te responde aquí:\n"
-         "/buscar civil war — busca en tus tiendas y te manda los 5 productos más baratos (o escribe solo «civil war»)\n"
+         "/buscar civil war — busca en tus tiendas y te manda los 5 productos más baratos\n"
          "/vigiladas — tus búsquedas vigiladas y cuándo se revisan\n"
          "/revisar — revisa ahora todas tus búsquedas vigiladas\n"
          "/ayuda — esta ayuda")
@@ -100,7 +100,8 @@ def atiende(texto):
         return buscar(resto.strip()) if resto.strip() else responde("Dime qué buscar, por ejemplo: /buscar civil war")
     if t.startswith("/"):
         return responde("No conozco esa orden.\n\n" + AYUDA)
-    return buscar(t)
+    # Solo con /buscar: un «gracias» u «ok» consultaba tus tiendas una a una
+    return responde(f"Para buscarlo, escríbeme: /buscar {t[:60]}\n\n" + AYUDA)
 
 
 def _bucle():
