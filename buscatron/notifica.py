@@ -37,6 +37,7 @@ def telegram(texto, a=None):
     if not (a["telegram_token"] and a["telegram_chat"]):
         raise ValueError("falta el token o el chat de Telegram")
     url = f"https://api.telegram.org/bot{a['telegram_token']}/sendMessage"
+    queda = 120                 # segundos que se puede esperar en todo el mensaje (la revisión no se para más)
     for i, trozo in enumerate(trocea(texto)):
         datos = urllib.parse.urlencode({"chat_id": a["telegram_chat"], "text": trozo,
                                         "disable_web_page_preview": "true"}).encode()
@@ -57,14 +58,16 @@ def telegram(texto, a=None):
                         espera = 3
                     # Sin nada enviado aún, no se para la revisión: queda para la siguiente. Con parte ya enviada, se espera
                     # (hasta 2 min): si no, la siguiente revisión mandaría otra vez lo que ya llegó
-                    if espera > (120 if i else 30):
+                    if espera > (queda if i else min(30, queda)):
                         raise
                     espera = max(espera, 1)
+                queda -= espera
                 time.sleep(espera)
                 continue
             except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero
-                if ultimo:
+                if ultimo or queda < 3:
                     raise
+                queda -= 3
                 time.sleep(3)
                 continue
             if not respuesta.get("ok"):

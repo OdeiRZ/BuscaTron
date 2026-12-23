@@ -29,17 +29,16 @@ _bloqueadas = [None, frozenset()]      # (marca del archivo de tiendas, hosts bl
 
 def _comprueba(h):
     import os
-    cfg = tiendas
     try:
-        st = os.stat(cfg.RUTA)
-        marca = (cfg.RUTA, st.st_mtime_ns, st.st_size, cfg.escrituras[0])
+        st = os.stat(tiendas.RUTA)
+        marca = (tiendas.RUTA, st.st_mtime_ns, st.st_size, tiendas.escrituras[0])
     except FileNotFoundError:
-        marca = (cfg.RUTA, None, None, cfg.escrituras[0])
+        marca = (tiendas.RUTA, None, None, tiendas.escrituras[0])
     except OSError:                     # en pleno cambio de archivo: nada de suponer que no hay bloqueadas
         marca = None
     if marca is None or marca != _bloqueadas[0]:
         try:
-            lista = cfg.lee_json(cfg.RUTA) if marca is None or marca[1] is not None else []     # lee_json reintenta
+            lista = tiendas.lee_json(tiendas.RUTA) if marca is None or marca[1] is not None else []     # lee_json reintenta
         except OSError as e:             # si aun así falla, no se pide nada (y no es culpa de la tienda: no cuenta como caída)
             raise SinLista(f"no se pudo leer la lista de tiendas ({e})") from None
         _bloqueadas[:] = [marca, frozenset(host("https://" + t["host"]) for t in lista if t.get("bloqueo"))]

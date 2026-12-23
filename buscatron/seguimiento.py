@@ -315,8 +315,9 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     los que ya había de estas ofertas (también los que no se pudieron enviar): su precio y su motivo de ahora, o los quita
     si ya no avisarían. Para saberlo se mira la oferta de ahora (precio, stock, idioma) frente a lo visto ANTES de ese
     aviso: si no, una oferta repetida revisión tras revisión acaba siendo «su precio habitual» y su aviso se iría con la
-    oferta aún en pie; y un «vuelve a estar disponible» sigue mientras haya stock. «avisado» no cambia: es a cuánto se
-    avisó, y decide si se vuelve a avisar (_apunta_aviso). La usan las revisiones y lo pegado a mano, para que las dos
+    oferta aún en pie; y un «vuelve a estar disponible» sigue mientras haya stock. Pasados REAVISO_DIAS ya no es noticia:
+    solo sigue si hoy saldría como aviso nuevo (con la misma regla). «avisado» no cambia: es a cuánto se avisó, y decide
+    si se vuelve a avisar (_apunta_aviso). La usan las revisiones y lo pegado a mano, para que las dos
     decidan exactamente igual."""
     nuevos = []
     medianas, min_mio = _contexto(c, seg, opc, res, ts)
@@ -331,8 +332,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         previo = previos.get(x["url"])
         sigue = None
         if previo:
-            # frente a lo visto antes del aviso, pero como mucho de hace REAVISO_DIAS: una bajada que ya dura un mes es su precio
-            antes = max(previo["ts"], ts - REAVISO_DIAS * 86400)
+            # frente a lo visto antes del aviso; pasado un mes, como un aviso de hoy (una bajada que dura es ya su precio)
+            antes = previo["ts"] if ts - previo["ts"] < REAVISO_DIAS * 86400 else ts
             sigue = _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": antes}), medianas, min_mio)
             if not sigue:
                 c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
@@ -344,7 +345,10 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
                             (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
             nuevos.append({**x, "motivo": motivo, "_aviso_id": cur.lastrowid})
         elif previo and previo["pendiente"] and sigue:      # no se pudo enviar y sigue valiendo: se reintenta
-            nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"]})
+            if x.get("origen") != "web" and any(k in seg["canales"].split(",") for k in ("telegram", "correo")):
+                nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"], "_reenvio": True})
+            else:                                               # ya no hay por dónde enviarlo: deja de estar pendiente
+                c.execute("UPDATE avisos SET pendiente=0 WHERE id=?", (previo["id"],))
     return nuevos
 
 def _envia_avisos(seg, nuevos, ts):
@@ -436,6 +440,7 @@ def _revisa(seg_id, enviar, automatica=False):
         with bd.conecta() as c0:
             con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
             nuevo = {x["url"] for x in res if _motivo(c0, seg, {**x, "_ts": ts})}
+            nuevo |= {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=1", (seg_id,))}   # se reenvían
             candidatos = [x for x in res if x["url"] in nuevo or x["url"] in con_aviso]
         lista = motor.cfg.carga()
         por_tienda = {}
@@ -456,7 +461,7 @@ def _revisa(seg_id, enviar, automatica=False):
         with bd.conecta() as c:
             nuevos = _registra_avisos(c, seg, opc, modo, res, ts)
             caidas = tiendas_caidas(informe)
-            n = len(nuevos)
+            n = sum(1 for x in nuevos if not x.get("_reenvio"))     # los reintentos de antes no son avisos nuevos
             estado = (f"{productos(res)}, {n} aviso{'' if n == 1 else 's'} nuevo{'' if n == 1 else 's'}"
                       + (f", {caidas} tienda{'' if caidas == 1 else 's'} sin respuesta" if caidas else ""))
             c.execute("UPDATE seguimientos SET ultima=?, estado=?, duracion=? WHERE id=?", (ts, estado, time.time() - ts, seg_id))
@@ -526,7 +531,7 @@ def _avisa_pegados_en(seg, host, enviar):
         nuevos = _registra_avisos(c, seg, opc, modo, res, ts)
     if enviar:
         _envia_avisos(seg, nuevos, ts)
-    return len(nuevos)
+    return sum(1 for x in nuevos if not x.get("_reenvio"))
 
 
 ENVIO_ESTIMADO, GRATIS_ESTIMADO = 4.95, 50.0      # envío de una tienda de la que aún no se sabe

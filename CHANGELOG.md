@@ -3,6 +3,17 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.50] - 2026-12-23
+
+### Corregido (sexta revisión de código)
+- Cuánto dura un aviso, con una regla simple: durante 30 días se comprueba frente a lo visto antes de él (la oferta en pie no lo borra); pasado el mes ya no es noticia y solo sigue si hoy saldría como aviso nuevo. Sustituye al límite de la v0.25.49, que en la práctica no caducaba el aviso del % y quitaba un «vuelve a estar disponible» aunque siguiera habiendo stock.
+- El reintento de un aviso que no se pudo enviar ya no cuenta como «aviso nuevo» en el estado de la vigilada ni al pegar resultados; si la vigilada ya no tiene Telegram ni correo, deja de estar pendiente; y su ficha se lee antes de reenviarlo.
+- Telegram espera como mucho 2 minutos en todo un mensaje (no por trozo e intento).
+- El nombre de una web ya no cuenta como «de juegos» por llevar «dados» o «cartas» (cuidados, soldados, tarot).
+
+### Nota
+- La reconstrucción de «avisado» de las v0.25.47-0.25.49 solo actúa en avisos que no lo tengan. En tu base ya estaban todos y se comprobaron uno a uno el 23/12 (el del Titán, a 36,30 €).
+
 ## [0.25.49] - 2026-12-23
 
 ### Corregido (quinta revisión de código)

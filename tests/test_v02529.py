@@ -716,9 +716,10 @@ class QuintaRevision(RevisionIndependiente):
         with web._cerrojo_trabajos:
             web.TRABAJOS.pop("hecho", None)
 
-    def test_webs_de_cartas_y_dados(self):
-        for tienda in ("mundocartas.es", "tiendadados.es", "jocsdetaula.cat"):
-            self.assertTrue(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), tienda)
+    def test_webs_de_juegos_por_su_nombre(self):
+        # v0.25.50: «dados» y «cartas» sueltos colaban webs que no son de juegos (cuidados, soldados, tarot)
+        for tienda, sale in (("jocsdetaula.cat", True), ("cuidadosdelapiel.es", False), ("soldadosdeplomo.es", False)):
+            self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
 
     def test_la_ficha_es_antes_para_lo_que_avisaria(self):
         sid, seg = self._vig()
@@ -735,6 +736,67 @@ class QuintaRevision(RevisionIndependiente):
             seguimiento.revisa(sid, enviar=False)
         self.assertEqual(leidas[0], "nueva")                          # lo que avisaría va antes que lo que ya tenía aviso
         self.assertEqual(len(leidas), seguimiento.FICHAS_POR_AVISO)
+
+
+class SextaRevision(RevisionIndependiente):
+    """v0.25.50: lo que encontró la revisión de código de v0.25.49."""
+
+    def test_pasado_un_mes_sigue_si_hoy_avisaria(self):
+        sid, seg = self._vig(pmax="", bajo_historico="20")
+        seg["pmax"] = None
+        dia = 86400
+        for i in range(60):
+            self._precio(sid, i, 40)                                  # meses a 40 €
+        self._pon_aviso(sid, 30, "un 25 % más barato que su precio habitual (40,00 €)", ts=100)
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100 + 31 * dia)
+        self.assertIsNotNone(self._fila())                            # hoy también avisaría: 30 frente a 40 de siempre
+
+    def test_vuelve_a_estar_disponible_dura_un_mes(self):
+        sid, seg = self._vig(pmax="")
+        seg["pmax"] = None
+        self._precio(sid, 0, 30, agotado=1)
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €", ts=10)
+        self._precio(sid, 20, 30)
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 10 + 29 * 86400)
+        self.assertIsNotNone(self._fila())                            # dentro del mes, sigue
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 10 + 31 * 86400)
+        self.assertIsNone(self._fila())                               # pasado el mes ya no es noticia
+
+    def test_un_reintento_no_cuenta_como_aviso_nuevo_y_sin_canal_se_cierra(self):
+        sid, seg = self._vig()
+        seg["canales"] = "app,telegram"
+        self._pon_aviso(sid, 30, pendiente=1)
+        with bd.conecta() as c:
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo,avisado) VALUES(?,0,'a.es','X','u',30,'cuesta',30)", (sid,))
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100)
+        self.assertEqual([x.get("_reenvio") for x in n], [True])
+        seg["canales"] = "app"                                        # le quitas Telegram
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 200)
+        self.assertEqual(n, [])
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM avisos WHERE pendiente=1").fetchone()[0], 0)
+
+    def test_telegram_espera_como_mucho_dos_minutos_en_total(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        esperas, llamadas = [], []
+
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}'
+
+        def abre(req, timeout=0):
+            llamadas.append(1)
+            if len(llamadas) > 1:
+                raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(b'{"parameters": {"retry_after": 50}}'))
+            return R()
+        texto = (chr(10) * 2).join(c * 3990 for c in "abcd")         # cuatro trozos
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
+            with self.assertRaises(urllib.error.HTTPError):
+                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertLessEqual(sum(esperas), 120)
 
 
 if __name__ == "__main__":
