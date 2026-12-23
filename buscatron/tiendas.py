@@ -74,6 +74,12 @@ SEGUNDA_MANO = {
 }
 
 
+def sin_www(h):
+    """El host en minúsculas y sin «www.»: «www.ecomimos.com» y «ecomimos.com» son la misma tienda."""
+    h = (h or "").lower()
+    return h[4:] if h.startswith("www.") else h
+
+
 def url_busqueda(plantilla, consulta):
     """Rellena {q} (con +) y {q-} (con guiones, p. ej. Milanuncios) de una plantilla."""
     # {q-} va en la ruta: sin tildes (una dirección con «í» sin codificar ni siquiera se puede pedir)

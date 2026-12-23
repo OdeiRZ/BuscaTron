@@ -40,9 +40,9 @@ class AvisoQueSube(unittest.TestCase):
     def test_sube_y_ya_no_cumple(self):
         self.assertEqual(self._aviso(39.5), [])
 
-    def test_baja_no_toca(self):
-        (r,) = self._aviso(30)
-        self.assertEqual(r["precio"], 36.3)
+    def test_baja_dice_el_de_ahora(self):
+        (r,) = self._aviso(30)                  # v0.25.46: también al bajar (lo avisado se guarda aparte, en «avisado»)
+        self.assertEqual(r["precio"], 30)
 
 
 class Comparadores(unittest.TestCase):
@@ -189,6 +189,7 @@ class Auditoria23(AvisoQueSube):
 
     def test_ficha_rechazada_cuenta_como_rechazo(self):
         motor._rechazos.clear()
+        motor._rechazos_ficha.clear()
         t = {"host": "t.es"}
         with mock.patch.object(motor.fetch, "get", return_value=(403, "")):
             for u in ("https://t.es/a", "https://t.es/b"):
@@ -229,11 +230,12 @@ class Auditoria23(AvisoQueSube):
         from buscatron import abierta
         webs = [{"titulo": "Zapatillas Vantage talla 42", "precio": 50, "url": "https://w.es/z", "agotado": False, "tienda": "w.es"},
                 {"titulo": "Vantage juego de mesa", "precio": 50, "url": "https://w.es/j", "agotado": False, "tienda": "w.es"},
-                {"titulo": "Reloj Vantage", "precio": 50, "url": "https://w.es/r", "agotado": False, "tienda": "w.es"}]
+                {"titulo": "Reloj Vantage", "precio": 50, "url": "https://w.es/r", "agotado": False, "tienda": "w.es"},
+                {"titulo": "Vantage (Español)", "precio": 50, "url": "https://w.es/juegos-de-mesa/vantage", "agotado": False, "tienda": "w.es"}]
         with mock.patch.object(motor.cfg, "carga", return_value=[]), mock.patch.object(abierta, "busca", return_value=(webs, None)),              mock.patch.object(motor, "corrige_stock"):
             res, _ = motor.buscar("vantage", abierta=True, hosts=[])
-        # solo lo que seguro no es un juego (zapatillas…); el resto se queda, como en tus tiendas especializadas (v0.25.44)
-        self.assertEqual(sorted(x["url"] for x in res), ["https://w.es/j", "https://w.es/r"])
+        # con una palabra, que lo diga el título o la dirección (v0.25.46): el reloj fuera, «Vantage (Español)» en /juegos-de-mesa/ dentro
+        self.assertEqual(sorted(x["url"] for x in res), ["https://w.es/j", "https://w.es/juegos-de-mesa/vantage"])
 
 
 class Auditoria23b(AvisoQueSube):
@@ -329,16 +331,16 @@ class RevisionIndependiente(AvisoQueSube):
         self.assertFalse(self._nuevo(sid, 30))                        # …pero no se avisa otra vez
         self._limpia(sid, seg, 32)
         self.assertFalse(self._nuevo(sid, 31))                        # ni a 31 (ya se avisó a 30)
-        self._limpia(sid, seg, 28)                                    # baja de lo avisado: el aviso viejo no se toca…
-        self.assertEqual(self._fila()["precio"], 32)
-        self.assertTrue(self._nuevo(sid, 28))                         # …y sale uno nuevo
+        self._limpia(sid, seg, 28)                                    # baja de lo avisado: el aviso dice 28…
+        self.assertEqual(tuple(self._fila())[:2], (28, 30))
+        self.assertTrue(self._nuevo(sid, 28))                         # …y sale uno nuevo (28 < 30, lo avisado)
 
     def test_vuelve_a_estar_disponible_sigue_al_subir(self):
         sid, seg = self._vig(pmax="")
         seg["pmax"] = None
         self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
         self._limpia(sid, seg, 31)
-        self.assertEqual(self._fila()["motivo"], "vuelve a estar disponible a 31,00 €")
+        self.assertTrue(self._fila()["motivo"].startswith("vuelve a estar disponible a 31,00 €"))
 
     def test_lo_visto_en_esta_revision_no_cuenta_como_antes(self):
         sid, seg = self._vig(pmax="", bajo_historico="15")
@@ -358,7 +360,8 @@ class RevisionIndependiente(AvisoQueSube):
         self._pon_aviso(sid, 30, f"cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · {raro} · precio pegado a mano hace 30 h, sin comprobar en directo")
         self._limpia(sid, seg, 33, importado=time.time() - 3600)
         m = self._fila()["motivo"]
-        self.assertIn(raro, m)
+        self.assertIn("salió muy por debajo de tus demás tiendas", m)    # sin el porcentaje de antes (v0.25.46)
+        self.assertNotIn("45 %", m)
         self.assertIn("precio pegado a mano hace 1 h", m)
         self.assertNotIn("hace 30 h", m)
 
@@ -395,7 +398,7 @@ class RevisionIndependiente(AvisoQueSube):
     def test_una_busqueda_colgada_no_atrapa_las_nuevas(self):
         from buscatron import web
         with web._cerrojo_trabajos:
-            web.TRABAJOS["viejo"] = {"estado": "buscando", "ts": time.time() - 300,
+            web.TRABAJOS["viejo"] = {"estado": "buscando", "ts": time.time() - web.JUNTAR_SEGUNDOS - 60,
                                      "firma": web.json.dumps({"q": "titan"}, sort_keys=True, ensure_ascii=False)}
         with mock.patch.object(web, "busca", lambda c: {"resultados": []}), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
             r = web.lanza_busqueda({"q": "titan", "asincrono": True})
@@ -405,6 +408,7 @@ class RevisionIndependiente(AvisoQueSube):
 
     def test_una_ficha_que_responde_borra_los_rechazos(self):
         motor._rechazos.clear()
+        motor._rechazos_ficha.clear()
         motor._caidas.clear()
         respuestas = iter([(403, ""), (200, "<html></html>"), (403, "")])
         with mock.patch.object(motor.fetch, "get", lambda *a, **k: next(respuestas)):
@@ -412,6 +416,7 @@ class RevisionIndependiente(AvisoQueSube):
                 motor.ficha({"url": u, "tienda": "t.es"}, [{"host": "t.es"}])
         self.assertEqual(motor.caida_hasta("t.es"), 0)               # 403, bien, 403: no son dos seguidos
         motor._rechazos.clear()
+        motor._rechazos_ficha.clear()
 
     def test_el_precio_de_la_grafica_dice_de_cuando_es(self):
         from buscatron import historico
@@ -439,6 +444,63 @@ class TiendaConWww(AvisoQueSube):
     def test_anadir_con_www_no_la_duplica(self):
         tiendas.guarda([{"host": "ecomimos.com", "activa": True, "plantilla": None}])
         self.assertEqual([t["host"] for t in self._post({"anadir": "www.ecomimos.com"}) if "ecomimos" in t["host"]], ["ecomimos.com"])
+
+
+class SegundaRevision(RevisionIndependiente):
+    """v0.25.46: lo que encontró la revisión de código de v0.25.44 y v0.25.45."""
+
+    def test_vuelve_a_estar_disponible_pero_agotado_se_quita(self):
+        sid, seg = self._vig(pmax="")
+        seg["pmax"] = None
+        seg["sin_agotados"] = 0
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
+        self._limpia(sid, seg, 31, agotado=True)
+        self.assertIsNone(self._fila())
+
+    def test_al_bajar_sin_motivo_se_quita(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30)
+        seg["pmax"] = 20                                              # ya no cumple a ningún precio de estos
+        self._limpia(sid, seg, 29)
+        self.assertIsNone(self._fila())
+
+    def test_idioma_al_dia(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30, "cuesta 30,00 €, por debajo de tu objetivo de 39,00 € · idioma sin confirmar")
+        self._limpia(sid, seg, 31, idioma="es", idioma_seguro=True)     # su ficha ya lo confirmó
+        self.assertNotIn("idioma sin confirmar", self._fila()["motivo"])
+
+    def test_una_ficha_que_responde_no_borra_un_rechazo_del_listado(self):
+        motor._rechazos.clear()
+        motor._rechazos_ficha.clear()
+        motor._caidas.clear()
+        motor.registra_rechazo("t.es", "rechazó la página siguiente (error 403)")      # página 2 rechazada
+        with mock.patch.object(motor.fetch, "get", return_value=(200, "<html></html>")):
+            motor.ficha({"url": "https://t.es/a", "tienda": "t.es"}, [{"host": "t.es"}])
+        motor.registra_rechazo("t.es", "rechazó la página siguiente (error 403)")      # y otra vez: dos seguidos
+        self.assertGreater(motor.caida_hasta("t.es"), time.time())
+        motor._rechazos.clear()
+        motor._caidas.clear()
+
+    def test_telegram_espera_lo_que_pide_un_429(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        llamadas, esperas = [], []
+
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}'
+
+        def abre(req, timeout=0):
+            llamadas.append(1)
+            if len(llamadas) == 2:
+                raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(b'{"parameters": {"retry_after": 7}}'))
+            return R()
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
+            notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertEqual((len(llamadas), esperas), (3, [7]))
 
 
 if __name__ == "__main__":

@@ -181,11 +181,12 @@ def vacia_avisos():
 def limpia_avisos(seg_id, res, informe, seg=None, ts=None):
     """Retira los avisos que ya no cumplen la búsqueda (agotado, otro idioma, fuera de precio…).
     Solo se tocan los de tiendas que han respondido en esta revisión: un fallo de red no borra nada.
-    Si la oferta sigue pero ha cambiado de precio, el aviso dice el de ahora (o se quita si al subir ya no cumple). Se recuerda
-    a qué precio se avisó («avisado»): si vuelve a ese precio no se avisa otra vez; si baja de él, sí (es un aviso nuevo).
+    Si la oferta sigue pero ha cambiado de precio, el aviso dice el de ahora (o se quita si ya no cumple). «avisado» guarda a
+    qué precio se avisó: volver a ese precio no repite el aviso; bajar de él, sí (_apunta_aviso: es un aviso nuevo).
     ts: cuándo empezó la revisión (lo que ella misma guardó no cuenta como «visto antes»)."""
     ts = ts or time.time()
     vivas = {x["url"]: x for x in res}
+    modo = motor.modo_idioma(bool(seg["castellano"]), opciones_de(seg).get("idioma")) if seg else "todos"
     sin_respuesta = {h for h, i in informe.items() if i.get("caida") or {motor.NO_CONSULTADA, motor.ESPERA_CAPTCHA} & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
@@ -205,22 +206,27 @@ def limpia_avisos(seg_id, res, informe, seg=None, ts=None):
                 c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
             elif r["url"] in vivas and seg:
                 x = vivas[r["url"]]
+                if abs(x["precio"] - r["precio"]) <= 0.005:
+                    continue
                 avisado = r["avisado"] if r["avisado"] is not None else r["precio"]
-                sube = x["precio"] > r["precio"] + 0.005
-                vuelve = x["precio"] < r["precio"] - 0.005 and x["precio"] >= avisado - 0.005    # baja, sin pasar de lo avisado
-                if not (sube or vuelve):
-                    continue           # igual, o por debajo de lo avisado: de eso se encarga el aviso nuevo
                 motivo = _motivo(c, seg, {**x, "_ts": ts})
                 partes = (r["motivo"] or "").split(" · ")
-                if not motivo and partes[0].startswith("vuelve a estar disponible") and _tope(seg, x) is None:
+                if (not motivo and partes[0].startswith("vuelve a estar disponible") and _tope(seg, x) is None
+                        and not x.get("agotado") and not x.get("importado")):
                     motivo = f"vuelve a estar disponible a {x['precio']:.2f} €".replace(".", ",")      # sigue habiendo stock
-                if motivo:             # sus advertencias siguen (web no verificada, precio raro, idioma); lo pegado, con su edad
-                    motivo += "".join(" · " + a for a in partes[1:] if not a.startswith("precio pegado a mano"))
-                    if x.get("importado"):
-                        motivo += f" · precio pegado a mano {_edad(x['importado'])}, sin comprobar en directo"
-                    c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=? WHERE id=?", (x["precio"], motivo, avisado, r["id"]))
-                elif sube:
-                    c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
+                if not motivo:
+                    c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))       # a este precio ya no cumple
+                    continue
+                # las advertencias, con lo que se sabe ahora (nunca un porcentaje de antes ni una edad vieja)
+                if any(a.startswith("⚠️") and "más barato que en tus demás tiendas" in a for a in partes[1:]):
+                    motivo += " · ⚠️ salió muy por debajo de tus demás tiendas: puede ser un error, compruébalo"
+                if x.get("origen") == "web":
+                    motivo += NO_VERIFICADA
+                if modo != "todos" and not (x.get("idioma") == "es" and x.get("idioma_seguro")):
+                    motivo += " · idioma sin confirmar"
+                if x.get("importado"):
+                    motivo += f" · precio pegado a mano {_edad(x['importado'])}, sin comprobar en directo"
+                c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=? WHERE id=?", (x["precio"], motivo, avisado, r["id"]))
 
 
 def _motivo(c, seg, x):
@@ -268,8 +274,8 @@ def _apunta_aviso(c, seg_id, x, ts):
     # el enlace del listado): también cuenta como ya avisado si coinciden tienda y nombre.
     ult = c.execute("SELECT precio, avisado, ts FROM avisos WHERE seg_id=? AND (url=? OR (tienda=? AND titulo=? AND ts<?)) AND NOT (pendiente=1 AND oculto=0) ORDER BY ts DESC LIMIT 1",
                     (seg_id, x["url"], x.get("tienda"), x.get("titulo"), ts)).fetchone()      # los no enviados no cuentan: se reintentan
-    # se compara con el precio al que SE AVISÓ (si luego subió, el aviso dice el de ahora, pero lo avisado es lo que cuenta)
-    ref = (min(ult["precio"], ult["avisado"]) if ult["avisado"] is not None else ult["precio"]) if ult else None
+    # se compara con el precio al que SE AVISÓ (el aviso dice el de ahora, pero lo avisado es lo que cuenta)
+    ref = (ult["avisado"] if ult["avisado"] is not None else ult["precio"]) if ult else None
     if ult and x["precio"] >= ref - 0.005 and ts - ult["ts"] < REAVISO_DIAS * 86400:
         return False
     c.execute("DELETE FROM avisos WHERE seg_id=? AND url=? AND pendiente=1 AND oculto=0", (seg_id, x["url"]))   # lo sustituye el nuevo
@@ -330,8 +336,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
             motivo += f" · precio pegado a mano {_edad(x['importado'])}, sin comprobar en directo"
         if not _apunta_aviso(c, seg["id"], x, ts):
             continue
-        c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo) VALUES(?,?,?,?,?,?,?)",
-                  (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo))
+        c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
+                  (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
         nuevos.append({**x, "motivo": motivo})
     return nuevos
 
@@ -671,8 +677,7 @@ def mi_lista():
 
 
 def _host(t):
-    t = (t or "").lower()
-    return t[4:] if t.startswith("www.") else t
+    return motor.cfg.sin_www(t)
 
 
 def _tus_tiendas(referencia=False):

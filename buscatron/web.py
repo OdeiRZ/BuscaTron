@@ -131,7 +131,7 @@ def recoge_compartido():
     return d if d and time.time() - d.get("ts", 0) < 600 else {}
 
 
-JUNTAR_SEGUNDOS = 60      # una búsqueda igual en este tiempo es el reintento de la página; más tarde, una búsqueda nueva
+JUNTAR_SEGUNDOS = 600     # una búsqueda igual mientras esta va (hasta 10 min: lo que tarda una) es un reintento: se junta
 
 
 def lanza_busqueda(c):
@@ -193,8 +193,7 @@ def _con_hueco(entrada):
 
 def _misma_web(a, b):
     """¿Dos hosts son la misma web? «ecomimos.com» y «www.ecomimos.com» lo son."""
-    quita = lambda h: (h or "").lower()[4:] if (h or "").lower().startswith("www.") else (h or "").lower()    # noqa: E731
-    return quita(a) == quita(b)
+    return cfg.sin_www(a) == cfg.sin_www(b)
 
 
 def analiza_direccion(entrada):

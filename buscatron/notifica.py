@@ -1,4 +1,5 @@
 """Envío de avisos por Telegram y correo (solo biblioteca estándar)."""
+import http.client
 import json
 import smtplib
 import time
@@ -48,9 +49,15 @@ def telegram(texto, a=None):
             except urllib.error.HTTPError as e:
                 if (e.code != 429 and e.code < 500) or ultimo:
                     raise                  # 400, 401, 403…: repetirlo da lo mismo
-                time.sleep(3)
+                espera = 3
+                if e.code == 429:          # «demasiados mensajes»: Telegram dice cuánto esperar
+                    try:
+                        espera = min(30, int(json.loads(e.read() or b"{}").get("parameters", {}).get("retry_after", 3)))
+                    except (ValueError, OSError):
+                        pass
+                time.sleep(espera)
                 continue
-            except OSError:                # sin red o sin respuesta: pasajero
+            except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero
                 if ultimo:
                     raise
                 time.sleep(3)

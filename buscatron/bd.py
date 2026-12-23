@@ -101,4 +101,5 @@ def _prepara(c):
     c.execute("CREATE INDEX IF NOT EXISTS ix_precios_clave ON precios(clave, ts)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_estado_consulta ON estado_tiendas(consulta, ts)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_precios_titulo ON precios(titulo)")
+    c.execute("UPDATE avisos SET avisado=precio WHERE avisado IS NULL")      # a qué precio se avisó (los de antes: al suyo)
     c.commit()

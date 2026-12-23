@@ -3,6 +3,19 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.46] - 2026-12-23
+
+### Corregido (segunda revisión de código, de v0.25.44 y v0.25.45)
+- Cada aviso guarda desde el principio a qué precio te avisó: así dice siempre el precio de ahora (también cuando baja) y solo vuelve a avisarte si baja de lo ya avisado. Si al cambiar de precio deja de cumplir, se quita.
+- Un «vuelve a estar disponible» ya no se mantiene si el producto vuelve a estar agotado.
+- Las advertencias de un aviso que se pone al día se recalculan con lo de ahora: sin el porcentaje de «precio raro» de antes («salió muy por debajo de tus demás tiendas») y sin «idioma sin confirmar» si su ficha ya lo confirmó.
+- Que una ficha responda bien ya no borra los rechazos del listado de su tienda: una tienda que rechaza su página siguiente en cada revisión acaba esperando, como debe. Los rechazos de fichas se cuentan aparte.
+- Búsqueda abierta de una sola palabra: tiene que decir «juego» el título o su dirección («Wingspan (Español)» en …/juegos-de-mesa/… sí; «Reloj Polar Vantage», no).
+- Telegram: un mensaje cortado o ilegible también se reintenta, y un 429 espera lo que diga Telegram.
+- Una búsqueda repetida se junta con la igual que va en marcha durante 10 minutos (un reintento lento de la página lanzaba otra entera).
+- «www.» se quita con una sola regla en todo BuscaTron.
+- El texto del 15 % dice también que no cuenta en los productos con su propio 🎯.
+
 ## [0.25.45] - 2026-12-23
 
 ### Corregido (auditoría del 23/12)
