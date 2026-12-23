@@ -314,9 +314,15 @@ class RevisionIndependiente(AvisoQueSube):
         with bd.conecta() as c:
             return sid, dict(c.execute("SELECT * FROM seguimientos WHERE id=?", (sid,)).fetchone())
 
-    def _pon_aviso(self, sid, precio, motivo="cuesta 30,00 €, por debajo de tu objetivo de 39,00 €"):
+    def _pon_aviso(self, sid, precio, motivo="cuesta 30,00 €, por debajo de tu objetivo de 39,00 €", ts=1, pendiente=0):
         with bd.conecta() as c:
-            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo) VALUES(?,1,'a.es','X','u',?,?)", (sid, precio, motivo))
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo,pendiente) VALUES(?,?,'a.es','X','u',?,?,?)",
+                      (sid, ts, precio, motivo, pendiente))
+
+    def _precio(self, sid, ts, precio, agotado=0):
+        with bd.conecta() as c:
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,'x','a.es','X','u',?,?,?,0)",
+                      (ts, precio, agotado, sid))
 
     def _fila(self):
         with bd.conecta() as c:
@@ -348,6 +354,7 @@ class RevisionIndependiente(AvisoQueSube):
     def test_vuelve_a_estar_disponible_sigue_al_subir(self):
         sid, seg = self._vig(pmax="")
         seg["pmax"] = None
+        self._precio(sid, 0, 30, agotado=1)                           # antes del aviso estaba agotado
         self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
         self._limpia(sid, seg, 31)
         self.assertTrue(self._fila()["motivo"].startswith("vuelve a estar disponible a 31,00 €"))
@@ -360,7 +367,7 @@ class RevisionIndependiente(AvisoQueSube):
                 c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,?,?,?,?,?,0,?,0)",
                           (i, "x", "a.es", "X", "u", p, sid))
             c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(150,'x','a.es','X','u',66,0,?,0)", (sid,))
-        self._pon_aviso(sid, 60, "un 25 % más barato que su precio habitual (80,00 €)")
+        self._pon_aviso(sid, 60, "un 25 % más barato que su precio habitual (80,00 €)", ts=10)
         self._limpia(sid, seg, 66)                                    # la revisión empezó en 100: el 66 guardado en 150 no es «antes»
         self.assertIn("80,00", self._fila()["motivo"])
 
@@ -569,7 +576,7 @@ class TerceraRevision(RevisionIndependiente):
         from buscatron import notifica
         import io
         import urllib.error
-        for cuerpo, espera in ((b'{"parameters": null}', 3), (b'{"parameters": {"retry_after": null}}', 3), (b'{"parameters": {"retry_after": 600}}', 120)):
+        for cuerpo, espera in ((b'{"parameters": null}', 3), (b'{"parameters": {"retry_after": null}}', 3)):
             llamadas, esperas = [], []
 
             class R:
@@ -585,6 +592,80 @@ class TerceraRevision(RevisionIndependiente):
             with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
                 notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
             self.assertEqual(esperas, [espera])
+
+
+class CuartaRevision(RevisionIndependiente):
+    """v0.25.48: lo que encontró la revisión de código de v0.25.47."""
+
+    def test_el_aviso_del_porcentaje_sigue_con_la_oferta_en_pie(self):
+        sid, seg = self._vig(pmax="", bajo_historico="20")
+        seg["pmax"] = None
+        for i in range(4):
+            self._precio(sid, i, 40)                                  # su precio habitual: 40
+        self._pon_aviso(sid, 30, "un 25 % más barato que su precio habitual (40,00 €)", ts=10)
+        for t in range(20, 120, 10):                                  # diez revisiones más a 30 €: la oferta sigue igual
+            self._precio(sid, t + 5, 30)
+            _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], t)
+        self.assertIsNotNone(self._fila())                            # el aviso sigue (frente a lo visto antes de él)
+
+    def test_un_aviso_sin_enviar_tambien_se_pone_al_dia(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30, pendiente=1)
+        self._limpia(sid, seg, 45)                                    # por encima del objetivo: ya no avisaría
+        self.assertIsNone(self._fila())
+
+    def test_agotado_solo_en_su_ficha_lee_la_ficha_de_la_oferta_con_aviso(self):
+        sid, seg = self._vig(pmax="")
+        x = {"url": "u", "tienda": "a.es", "titulo": "X", "precio": 50}       # sin motivo propio: solo tiene su aviso
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €")
+        fichas = []
+        with mock.patch.object(motor, "buscar", return_value=([dict(x)], {"a.es": {}})), \
+             mock.patch.object(motor, "ficha", side_effect=lambda y, l: fichas.append(y["url"]) or {"idioma": None, "agotado": True, "preventa": None}):
+            seguimiento.revisa(sid, enviar=False)
+        self.assertEqual(fichas, ["u"])
+
+    def test_una_pagina_de_antes_sin_clave_no_lanza_dos_busquedas(self):
+        import threading
+        from buscatron import web
+        suelta, llamadas = threading.Event(), []
+        def busca(c):
+            llamadas.append(1)
+            suelta.wait(5)
+            return {"resultados": []}
+        with mock.patch.object(web, "busca", busca), mock.patch.object(web.progreso, "tarea", mock.MagicMock()):
+            a = web.lanza_busqueda({"q": "titan", "asincrono": True})
+            b = web.lanza_busqueda({"q": "titan", "asincrono": True})
+            time.sleep(0.3)
+            suelta.set()
+            time.sleep(0.3)
+        self.assertEqual((a, len(llamadas)), (b, 1))
+
+    def test_teclados_y_monopatines_no_son_webs_de_juegos(self):
+        for tienda, sale in (("keyboardshop.es", False), ("skateboard.es", False), ("gamerzone.es", False), ("juegosdemesa.es", True),
+                             ("ludonauta-tienda.es", True)):
+            self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
+
+    def test_telegram_no_para_la_revision_si_pide_minutos(self):
+        from buscatron import notifica
+        import io
+        import urllib.error
+        esperas = []
+        llamadas = []
+
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": true}'
+
+        def abre(req, timeout=0):
+            llamadas.append(1)
+            if len(llamadas) == 2:
+                raise urllib.error.HTTPError("u", 429, "Too Many", {}, io.BytesIO(b'{"parameters": {"retry_after": 600}}'))
+            return R()
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), mock.patch.object(notifica.time, "sleep", esperas.append):
+            with self.assertRaises(urllib.error.HTTPError):
+                notifica.telegram("a" * 3990 + chr(10) * 2 + "b" * 100, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertEqual(esperas, [])
 
 
 if __name__ == "__main__":

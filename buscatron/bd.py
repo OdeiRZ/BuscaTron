@@ -103,5 +103,5 @@ def _prepara(c):
     c.execute("CREATE INDEX IF NOT EXISTS ix_precios_titulo ON precios(titulo)")
     # a qué precio se avisó, para los avisos de antes: lo que costaba al avisar (si luego subió, su precio ya es otro)
     c.execute("UPDATE avisos SET avisado=COALESCE((SELECT MIN(p.precio) FROM precios p WHERE p.url=avisos.url AND "
-              "p.seg_id=avisos.seg_id AND ABS(p.ts-avisos.ts)<900), precio) WHERE avisado IS NULL")
+              "ABS(p.ts-avisos.ts)<3600), precio) WHERE avisado IS NULL")
     c.commit()

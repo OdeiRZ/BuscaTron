@@ -3,6 +3,17 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.48] - 2026-12-23
+
+### Corregido (cuarta revisión de código)
+- Un aviso de «un X % más barato que su precio habitual» desaparecía al cabo de unas revisiones aunque la oferta siguiera en pie (la propia oferta, vista una y otra vez, acababa siendo «su precio habitual»). Ahora un aviso se comprueba con el precio y el stock de ahora, pero frente a lo visto antes de ese aviso. Por lo mismo, un «vuelve a estar disponible» sigue mientras haya stock sin depender del texto del aviso.
+- Los avisos que no se pudieron enviar también se ponen al día (o se quitan si ya no avisarían).
+- Se lee la ficha de las ofertas que tienen aviso: si solo su ficha dice que se agotó, el aviso se quita.
+- Una página de antes de la v0.25.47 abierta en el móvil (sin clave de búsqueda) tampoco lanza dos búsquedas iguales: se junta la misma búsqueda en el mismo minuto.
+- El nombre de una web cuenta como «de juegos» solo con palabras de juegos (juegosdemesa.es), no «board» o «game» (keyboardshop, gamerzone).
+- Telegram: si pide esperar más de 30 s, no se para la revisión; el aviso queda para la siguiente.
+- La reconstrucción de «avisado» mira la hora del aviso con margen (la búsqueda acaba minutos después) y también lo pegado. Los avisos se ponen al día leyendo la base una sola vez.
+
 ## [0.25.47] - 2026-12-23
 
 ### Cambiado (tercera revisión de código)

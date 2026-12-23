@@ -55,7 +55,9 @@ def telegram(texto, a=None):
                         espera = int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3)
                     except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
                         espera = 3
-                    espera = min(max(espera, 1), 120)
+                    if espera > 30:        # no se para la revisión (ni la página) minutos: queda para la siguiente
+                        raise
+                    espera = max(espera, 1)
                 time.sleep(espera)
                 continue
             except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero

@@ -201,7 +201,7 @@ def exige_juego(consulta):
     return len(extract.normaliza(consulta).split()) == 1
 
 
-JUEGO_WEB = re.compile(r"juego|game|ludo|board|mesa|cartas|dados|meeple|tablero")     # en el nombre de una web: «juegosdemesa.es»
+JUEGO_WEB = re.compile(r"juego|boardgame|ludo|meeple|tablero|jugon")     # en el nombre de una web: «juegosdemesa.es» (no «keyboardshop»)
 
 
 def _parece_juego_web(x):

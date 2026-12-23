@@ -5,13 +5,14 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from . import tiendas
+
 INTERVALO = 15
 _cerrojo = threading.Lock()
 _turno = {}           # host -> momento (time.monotonic) a partir del cual le toca la siguiente petición
 
 
 def host(url):
-    from . import tiendas
     return tiendas.sin_www(urlparse(url).netloc.split(":")[0])
 
 

@@ -310,34 +310,32 @@ def _completa(seg, opc, modo, x, motivo, medianas, min_mio):
     return motivo
 
 
-def _aviso_previo(c, seg, x, ts):
-    """El aviso visible de esta oferta de una revisión anterior (ya enviado), o None."""
-    return c.execute("SELECT id, precio, motivo FROM avisos WHERE seg_id=? AND url=? AND oculto=0 AND pendiente=0 AND ts<? "
-                     "ORDER BY ts DESC LIMIT 1", (seg["id"], x["url"], ts)).fetchone()
-
-
 def _registra_avisos(c, seg, opc, modo, res, ts):
     """Los avisos nuevos de estos resultados para la vigilada: los apunta y los devuelve (con su motivo). Antes pone al día
-    los que ya había de estas ofertas: su precio y su motivo de ahora (con las mismas reglas), o los quita si ya no
-    avisarían. «avisado» no cambia al ponerlos al día: es a cuánto se avisó, y decide si se vuelve a avisar (_apunta_aviso).
-    La usan las revisiones y lo pegado a mano, para que las dos decidan exactamente igual."""
+    los que ya había de estas ofertas (también los que no se pudieron enviar): su precio y su motivo de ahora, o los quita
+    si ya no avisarían. Para saberlo se mira la oferta de ahora (precio, stock, idioma) frente a lo visto ANTES de ese
+    aviso: si no, una oferta repetida revisión tras revisión acaba siendo «su precio habitual» y su aviso se iría con la
+    oferta aún en pie; y un «vuelve a estar disponible» sigue mientras haya stock. «avisado» no cambia: es a cuánto se
+    avisó, y decide si se vuelve a avisar (_apunta_aviso). La usan las revisiones y lo pegado a mano, para que las dos
+    decidan exactamente igual."""
     nuevos = []
     medianas, min_mio = _contexto(c, seg, opc, res, ts)
+    previos = {}
+    for r in c.execute("SELECT id, url, precio, motivo, ts FROM avisos WHERE seg_id=? AND oculto=0 AND ts<? ORDER BY ts",
+                       (seg["id"], ts)):
+        previos[r["url"]] = r            # el más reciente de cada oferta
     for x in res:
         x["_ts"] = ts
         real = _motivo(c, seg, x)
-        previo = _aviso_previo(c, seg, x, ts)
-        base = real
-        if (not real and previo and (previo["motivo"] or "").startswith("vuelve a estar disponible")
-                and _tope(seg, x) is None and not x.get("agotado") and not x.get("importado")):
-            base = f"vuelve a estar disponible a {x['precio']:.2f} €".replace(".", ",")      # sigue habiendo stock
-        motivo = _completa(seg, opc, modo, x, base, medianas, min_mio)
+        motivo = _completa(seg, opc, modo, x, real, medianas, min_mio)
+        previo = previos.get(x["url"])
         if previo:
-            if not motivo:
-                c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # a este precio ya no avisaría
-            elif motivo != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005:
+            sigue = _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": previo["ts"]}), medianas, min_mio)
+            if not sigue:
+                c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
+            elif sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005:
                 c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?) WHERE id=?",
-                          (x["precio"], motivo, previo["precio"], previo["id"]))
+                          (x["precio"], sigue, previo["precio"], previo["id"]))
         if not real or not motivo or not _apunta_aviso(c, seg["id"], x, ts):
             continue
         c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
@@ -428,7 +426,8 @@ def _revisa(seg_id, enviar, automatica=False):
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
         with bd.conecta() as c0:
-            candidatos = [x for x in res if _motivo(c0, seg, {**x, "_ts": ts})]
+            con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
+            candidatos = [x for x in res if x["url"] in con_aviso or _motivo(c0, seg, {**x, "_ts": ts})]
         lista = motor.cfg.carga()
         por_tienda = {}
         for x in sorted(candidatos, key=lambda x: x["precio"]):

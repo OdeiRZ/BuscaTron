@@ -136,12 +136,16 @@ def lanza_busqueda(c):
     /api/trabajo: así, si el móvil corta la conexión (pantalla bloqueada, otra app, recarga), la búsqueda sigue."""
     tid = os.urandom(8).hex()
     clave = str(c.pop("clave", "") or "")[:64]      # la pone la página en cada búsqueda; un reintento lleva la misma
+    sin_clave = not clave                           # una página de antes de la clave (abierta en el móvil): la búsqueda misma
+    if sin_clave:
+        clave = "=" + json.dumps({k: v for k, v in c.items() if k != "asincrono"}, sort_keys=True, ensure_ascii=False)
     with _cerrojo_trabajos:
         ahora = time.time()
         for k in [k for k, v in TRABAJOS.items() if ahora - v["ts"] > VIDA_TRABAJO]:
             del TRABAJOS[k]
         # El reintento de una búsqueda ya lanzada (la página no recibió la respuesta): se sigue esa, no se lanza otra
-        ya = next((k for k, v in TRABAJOS.items() if clave and v.get("clave") == clave), None)
+        ya = next((k for k, v in TRABAJOS.items() if v.get("clave") == clave and v["estado"] == "buscando"
+                   and not (sin_clave and ahora - v["ts"] > 60)), None)      # sin clave, solo la del mismo minuto
         if ya:
             return {"trabajo": ya}
         TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "clave": clave}
