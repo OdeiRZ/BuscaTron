@@ -144,8 +144,8 @@ def lanza_busqueda(c):
         for k in [k for k, v in TRABAJOS.items() if ahora - v["ts"] > VIDA_TRABAJO]:
             del TRABAJOS[k]
         # El reintento de una búsqueda ya lanzada (la página no recibió la respuesta): se sigue esa, no se lanza otra
-        ya = next((k for k, v in TRABAJOS.items() if v.get("clave") == clave and v["estado"] == "buscando"
-                   and not (sin_clave and ahora - v["ts"] > 60)), None)      # sin clave, solo la del mismo minuto
+        ya = next((k for k, v in TRABAJOS.items() if v.get("clave") == clave
+                   and not (sin_clave and (v["estado"] != "buscando" or ahora - v["ts"] > 60))), None)   # sin clave: la del mismo minuto
         if ya:
             return {"trabajo": ya}
         TRABAJOS[tid] = {"estado": "buscando", "ts": ahora, "clave": clave}

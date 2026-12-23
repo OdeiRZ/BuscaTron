@@ -29,7 +29,7 @@ _bloqueadas = [None, frozenset()]      # (marca del archivo de tiendas, hosts bl
 
 def _comprueba(h):
     import os
-    from . import tiendas as cfg
+    cfg = tiendas
     try:
         st = os.stat(cfg.RUTA)
         marca = (cfg.RUTA, st.st_mtime_ns, st.st_size, cfg.escrituras[0])

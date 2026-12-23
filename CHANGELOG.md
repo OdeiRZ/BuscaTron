@@ -3,6 +3,17 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.49] - 2026-12-23
+
+### Corregido (quinta revisión de código)
+- Un aviso que no se pudo enviar por Telegram y sigue valiendo se vuelve a intentar en la siguiente revisión, aunque hoy no saliera como nuevo (un «vuelve a estar disponible» se quedaba sin enviar para siempre). Al enviarse, deja de estar pendiente.
+- Una bajada que dura más de un mes deja de ser «más barata que su precio habitual»: el aviso del % se compara como mucho con lo visto en los últimos 30 días.
+- Las fichas que se leen antes de avisar son primero las de las ofertas que avisarían; las de las ofertas que ya tienen aviso, con las plazas que queden (no quitan sitio ni suman peticiones de más).
+- Telegram: si ya salió parte de un mensaje largo y pide esperar, se espera (hasta 2 minutos) en vez de reenviarlo entero en la siguiente revisión.
+- Un reintento de la página con su clave se junta con su búsqueda también si ya ha terminado.
+- Webs de juegos por su nombre: también «cartas», «dados», «jocs» y «jeux» (mundocartas.es).
+- La reconstrucción de «avisado» solo mira esa oferta en esa vigilada (o pegada), con stock y desde la hora del aviso.
+
 ## [0.25.48] - 2026-12-23
 
 ### Corregido (cuarta revisión de código)

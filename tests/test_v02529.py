@@ -668,5 +668,74 @@ class CuartaRevision(RevisionIndependiente):
         self.assertEqual(esperas, [])
 
 
+class QuintaRevision(RevisionIndependiente):
+    """v0.25.49: lo que encontró la revisión de código de v0.25.48."""
+
+    def test_un_aviso_sin_enviar_que_sigue_valiendo_se_reenvia(self):
+        sid, seg = self._vig(pmax="")
+        seg["pmax"], seg["canales"] = None, "app,telegram"
+        self._precio(sid, 0, 30, agotado=1)                           # antes del aviso, agotado
+        self._precio(sid, 5, 30)                                      # y luego ya con stock: hoy no saldría como nuevo
+        self._pon_aviso(sid, 30, "vuelve a estar disponible a 30,00 €", pendiente=1)
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100)
+        self.assertEqual([x["url"] for x in n], ["u"])                # se vuelve a intentar enviar
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": None}):
+            seguimiento._envia_avisos(seg, n, 100)
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT pendiente FROM avisos WHERE oculto=0").fetchone()[0], 0)    # ya enviado
+
+    def test_si_falla_otra_vez_sigue_pendiente(self):
+        sid, seg = self._vig()
+        seg["canales"] = "app,telegram"
+        n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100)
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "sin red"}):
+            seguimiento._envia_avisos(seg, n, 100)
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT pendiente FROM avisos").fetchone()[0], 1)
+
+    def test_una_bajada_que_dura_un_mes_deja_de_ser_noticia(self):
+        sid, seg = self._vig(pmax="", bajo_historico="20")
+        seg["pmax"] = None
+        dia = 86400
+        for i in range(4):
+            self._precio(sid, i, 40)
+        self._pon_aviso(sid, 30, "un 25 % más barato que su precio habitual (40,00 €)", ts=10)
+        for d in range(1, 41):                                        # 40 días a 30 €
+            self._precio(sid, 10 + d * dia, 30)
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 10 + 40 * dia + 100)
+        self.assertIsNone(self._fila())                              # 30 € ya es su precio habitual
+
+    def test_un_reintento_con_su_clave_no_relanza_una_busqueda_ya_hecha(self):
+        from buscatron import web
+        with web._cerrojo_trabajos:
+            web.TRABAJOS["hecho"] = {"estado": "hecho", "ts": time.time(), "clave": "k9", "resp": {}}
+        with mock.patch.object(web, "busca") as busca:
+            r = web.lanza_busqueda({"q": "titan", "asincrono": True, "clave": "k9"})
+        self.assertEqual(r["trabajo"], "hecho")
+        busca.assert_not_called()
+        with web._cerrojo_trabajos:
+            web.TRABAJOS.pop("hecho", None)
+
+    def test_webs_de_cartas_y_dados(self):
+        for tienda in ("mundocartas.es", "tiendadados.es", "jocsdetaula.cat"):
+            self.assertTrue(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), tienda)
+
+    def test_la_ficha_es_antes_para_lo_que_avisaria(self):
+        sid, seg = self._vig()
+        # cuatro ofertas con aviso que a su precio de hoy ya no avisarían (por encima de 39) y una que sí avisaría
+        res = [{"url": f"v{i}", "tienda": "a.es", "titulo": "X", "precio": 45 + i} for i in range(4)]
+        res.append({"url": "nueva", "tienda": "a.es", "titulo": "X", "precio": 35})
+        with bd.conecta() as c:
+            for i in range(4):
+                c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo,avisado) VALUES(?,1,'a.es','X',?,30,'cuesta',30)",
+                          (sid, f"v{i}"))
+        leidas = []
+        with mock.patch.object(motor, "buscar", return_value=([dict(x) for x in res], {"a.es": {}})), \
+             mock.patch.object(motor, "ficha", side_effect=lambda y, l: leidas.append(y["url"]) or {"idioma": None, "agotado": None, "preventa": None}):
+            seguimiento.revisa(sid, enviar=False)
+        self.assertEqual(leidas[0], "nueva")                          # lo que avisaría va antes que lo que ya tenía aviso
+        self.assertEqual(len(leidas), seguimiento.FICHAS_POR_AVISO)
+
+
 if __name__ == "__main__":
     unittest.main()

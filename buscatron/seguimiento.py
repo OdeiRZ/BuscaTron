@@ -321,7 +321,7 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     nuevos = []
     medianas, min_mio = _contexto(c, seg, opc, res, ts)
     previos = {}
-    for r in c.execute("SELECT id, url, precio, motivo, ts FROM avisos WHERE seg_id=? AND oculto=0 AND ts<? ORDER BY ts",
+    for r in c.execute("SELECT id, url, precio, motivo, ts, pendiente FROM avisos WHERE seg_id=? AND oculto=0 AND ts<? ORDER BY ts",
                        (seg["id"], ts)):
         previos[r["url"]] = r            # el más reciente de cada oferta
     for x in res:
@@ -329,18 +329,22 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         real = _motivo(c, seg, x)
         motivo = _completa(seg, opc, modo, x, real, medianas, min_mio)
         previo = previos.get(x["url"])
+        sigue = None
         if previo:
-            sigue = _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": previo["ts"]}), medianas, min_mio)
+            # frente a lo visto antes del aviso, pero como mucho de hace REAVISO_DIAS: una bajada que ya dura un mes es su precio
+            antes = max(previo["ts"], ts - REAVISO_DIAS * 86400)
+            sigue = _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": antes}), medianas, min_mio)
             if not sigue:
                 c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
             elif sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005:
                 c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?) WHERE id=?",
                           (x["precio"], sigue, previo["precio"], previo["id"]))
-        if not real or not motivo or not _apunta_aviso(c, seg["id"], x, ts):
-            continue
-        c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
-                  (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
-        nuevos.append({**x, "motivo": motivo})
+        if real and motivo and _apunta_aviso(c, seg["id"], x, ts):
+            cur = c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
+                            (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
+            nuevos.append({**x, "motivo": motivo, "_aviso_id": cur.lastrowid})
+        elif previo and previo["pendiente"] and sigue:      # no se pudo enviar y sigue valiendo: se reintenta
+            nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"]})
     return nuevos
 
 def _envia_avisos(seg, nuevos, ts):
@@ -355,9 +359,13 @@ def _envia_avisos(seg, nuevos, ts):
     if len(grupos) > 10:
         lineas.append(f"… y {len(grupos) - 10} productos más en la pestaña Avisos")
     envio = notifica.envia(canales, f"BuscaTron · {seg['nombre']}", "\n\n".join(lineas))
-    if envio and all(v and "falta" not in v for v in envio.values()):     # «falta el token…»: no es pasajero, no se reintenta
-        with bd.conecta() as c:
-            c.executemany("UPDATE avisos SET pendiente=1 WHERE seg_id=? AND url=? AND ts=?", [(seg["id"], x["url"], ts) for x in nuevos])
+    fallo = bool(envio and all(v and "falta" not in v for v in envio.values()))     # «falta el token…»: no es pasajero
+    with bd.conecta() as c:            # sin enviar: se reintenta en la siguiente revisión; enviado (también un reintento): hecho
+        for x in nuevos:
+            if x.get("_aviso_id"):
+                c.execute("UPDATE avisos SET pendiente=? WHERE id=?", (int(fallo), x["_aviso_id"]))
+            elif fallo:
+                c.execute("UPDATE avisos SET pendiente=1 WHERE seg_id=? AND url=? AND ts=?", (seg["id"], x["url"], ts))
     return envio
 
 
@@ -427,10 +435,11 @@ def _revisa(seg_id, enviar, automatica=False):
         # preventa o en qué idioma está (Amazon traduce sus títulos).
         with bd.conecta() as c0:
             con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
-            candidatos = [x for x in res if x["url"] in con_aviso or _motivo(c0, seg, {**x, "_ts": ts})]
+            nuevo = {x["url"] for x in res if _motivo(c0, seg, {**x, "_ts": ts})}
+            candidatos = [x for x in res if x["url"] in nuevo or x["url"] in con_aviso]
         lista = motor.cfg.carga()
         por_tienda = {}
-        for x in sorted(candidatos, key=lambda x: x["precio"]):
+        for x in sorted(candidatos, key=lambda x: (x["url"] not in nuevo, x["precio"])):     # lo que avisaría, antes
             if len(por_tienda.setdefault(x.get("tienda"), [])) < FICHAS_POR_AVISO:
                 por_tienda[x.get("tienda")].append(x)
         progreso.fase(progreso.actual(), "Comprobando las fichas antes de avisar")

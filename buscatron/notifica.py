@@ -55,7 +55,9 @@ def telegram(texto, a=None):
                         espera = int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3)
                     except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
                         espera = 3
-                    if espera > 30:        # no se para la revisión (ni la página) minutos: queda para la siguiente
+                    # Sin nada enviado aún, no se para la revisión: queda para la siguiente. Con parte ya enviada, se espera
+                    # (hasta 2 min): si no, la siguiente revisión mandaría otra vez lo que ya llegó
+                    if espera > (120 if i else 30):
                         raise
                     espera = max(espera, 1)
                 time.sleep(espera)
