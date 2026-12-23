@@ -42,7 +42,7 @@ def _comprueba(h):
         except OSError as e:             # si aun así falla, no se pide nada (y no es culpa de la tienda: no cuenta como caída)
             raise SinLista(f"no se pudo leer la lista de tiendas ({e})") from None
         _bloqueadas[:] = [marca, frozenset(host("https://" + t["host"]) for t in lista if t.get("bloqueo"))]
-    if h in _bloqueadas[1]:
+    if h in _bloqueadas[1] or any(h.endswith("." + b) for b in _bloqueadas[1]):      # también sus subdominios (m., tienda.…)
         raise Prohibida("esa tienda te ha bloqueado: no se le hace ninguna petición hasta que la reactives")
 
 

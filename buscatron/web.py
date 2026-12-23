@@ -506,8 +506,11 @@ class Handler(BaseHTTPRequestHandler):
             avisos = seguimiento.avisa_pegados(t["host"]) if n else 0    # que salgan ya en Avisos, sin esperar a la revisión
             return {"importados": n, "avisos": avisos, "ejemplos": [{"titulo": x["titulo"], "precio": x["precio"]} for x in items[:5]], "caduca_horas": importar.CADUCA_HORAS}
         if ruta == "/api/envio_detectar":     # pista a partir de la portada de la tienda; el usuario la revisa y guarda
-            if not any(t["host"] == c.get("host") for t in cfg.carga()):
+            t = next((t for t in cfg.carga() if t["host"] == c.get("host")), None)
+            if not t:
                 raise ValueError("tienda no encontrada")
+            if t.get("manual") or t.get("bloqueo") or cfg.nunca(t["host"]):     # «solo enlace»: BuscaTron no le pide nada
+                raise ValueError("es una tienda que miras tú («solo enlace»): introduce su envío a mano")
             st, h = fetch.get("https://" + c["host"] + "/")
             if st != 200:
                 raise ValueError(f"la portada no responde (HTTP {st}); introduce el envío a mano")
@@ -516,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
             pin = c.get("pin")
             if pin not in (None, "", "********") and len(pin) < 4:
                 raise ValueError("El PIN debe tener al menos 4 caracteres")
-            ajustes.guarda(c)
+            ajustes.guarda({k: v for k, v in c.items() if k in ajustes.EDITABLES})     # nunca los internos (captchas, avisos vistos…)
             return ajustes.publico()
         if ruta == "/api/detectar_chat":
             ajustes.guarda({k: c[k] for k in ("telegram_token",) if k in c})

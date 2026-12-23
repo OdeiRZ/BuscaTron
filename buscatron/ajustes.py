@@ -7,6 +7,9 @@ from . import tiendas as cfg
 RUTA = os.path.join(cfg.RAIZ, "config.json")
 _cerrojo = threading.RLock()
 SECRETOS = ("telegram_token", "smtp_clave", "pin", "busqueda_clave")
+# Lo que se cambia desde Ajustes en la página; el resto (captchas, avisos vistos, versión de claves…) lo lleva BuscaTron
+EDITABLES = ("telegram_token", "telegram_chat", "smtp_servidor", "smtp_puerto", "smtp_usuario", "smtp_clave", "correo_destino",
+             "usar_navegador", "navegador_visible", "pin", "busqueda_clave", "paginas", "amazon_automatico", "amazon_juguetes")
 DEFECTO = {"telegram_token": "", "telegram_chat": "", "smtp_servidor": "", "smtp_puerto": 587,
            "smtp_usuario": "", "smtp_clave": "", "correo_destino": "",
            "usar_navegador": True, "navegador_visible": False, "pin": "", "secreto": "", "busqueda_clave": "", "paginas": 3, "segunda_mano_sembrada": False, "amazon_automatico": False, "amazon_juguetes": False, "ultima_limpieza": 0, "version_claves": 0, "rebaja_avisada": "", "ultima_salud": 0, "avisos_vistos": 0, "captchas": {}}

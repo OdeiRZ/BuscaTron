@@ -1278,7 +1278,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
     const falta=p.objetivo!=null?tot-p.objetivo:null;
     const cab=p.vigilada!==vig?`<div class="ml-vig">${esc(p.vigilada)}${p.activa?'':' · en pausa'}</div>`:'';vig=p.vigilada;
     return cab+`<div class="ml-fila"><input type="checkbox" data-mlc="${esc(p.grupo)}" ${marcados.has(p.grupo)?'checked':''} aria-label="Marcar para la compra conjunta"><div class="ml-info"><b>${esc(nombre)}</b><div class="ml-sub">
-      <small><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(nombreT(m.tienda))} ↗</a>${p.tiendas>1?` · ${p.tiendas} tiendas`:''}${p.minimo!=null?` · mínimo visto ${euro(p.minimo)}`:''}</small>
+      <small><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(nombreT(m.tienda))} ↗</a>${p.tiendas>1?` · ${p.tiendas} tiendas`:''}${p.minimo!=null?` · mínimo visto ${euro(p.minimo)}${p.con_envio&&m.envio?' (sin envío)':''}`:''}</small>
       ${p.fuera_lista?'<small class="err">⚠️ web fuera de tu lista, no verificada: compruébala antes de comprar</small>':''}
       <small>${momento(p)}</small>
       <small>${p.objetivo!=null?(falta<=0?`<span class="ml-ok">✅ por debajo de tu objetivo de ${euro(p.objetivo)}</span>`:`🎯 ${euro(p.objetivo)}${p.objetivo_propio?' (de este juego)':''} · faltan ${euro(falta)}`):'sin objetivo'}</small></div></div>

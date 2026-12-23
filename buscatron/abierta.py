@@ -187,7 +187,7 @@ def busca(consulta, region="es", excluir_hosts=(), castellano=True, nav=None, ma
     elegidas, por_dominio = [], {}
     for u in urls:
         d = _dominio(u)
-        if (not d or d in excluir_hosts or any(d == x or d.endswith("." + x) for x in BLOQUEADAS) or descartada(d)
+        if (not d or any(d == x or d.endswith("." + x) for x in (*excluir_hosts, *BLOQUEADAS)) or descartada(d)     # también sus subdominios
                 or not _region_ok(d, region) or por_dominio.get(d, 0) >= POR_DOMINIO):
             continue
         por_dominio[d] = por_dominio.get(d, 0) + 1

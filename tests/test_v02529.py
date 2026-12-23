@@ -235,5 +235,43 @@ class Auditoria23(AvisoQueSube):
         self.assertEqual([x["url"] for x in res], ["https://w.es/j"])
 
 
+class Auditoria23b(AvisoQueSube):
+    """v0.25.42: tercera pasada del 23/12."""
+
+    def _post(self, ruta, c):
+        from buscatron import web
+        return web.Handler._post(web.Handler.__new__(web.Handler), ruta, c)
+
+    def test_detectar_envio_no_pide_nada_a_una_tienda_solo_enlace(self):
+        lista = [{"host": "www.milanuncios.com", "manual": True}, {"host": "b.es", "bloqueo": {"desde": 1}}]
+        with mock.patch.object(tiendas, "carga", return_value=lista), mock.patch.object(motor.fetch, "get") as get:
+            for h in ("www.milanuncios.com", "b.es"):
+                with self.assertRaises(ValueError):
+                    self._post("/api/envio_detectar", {"host": h})
+        get.assert_not_called()
+
+    def test_ajustes_solo_lo_editable(self):
+        ajustes.guarda({"avisos_vistos": 50, "captchas": {"x.es": 1}})
+        self._post("/api/ajustes", {"paginas": 2, "avisos_vistos": 0, "captchas": {}, "version_claves": 0})
+        a = ajustes.carga()
+        self.assertEqual((a["paginas"], a["avisos_vistos"], a["captchas"]), (2, 50, {"x.es": 1}))
+
+    def test_subdominio_de_una_tienda_que_te_bloqueo(self):
+        from buscatron import ritmo
+        tiendas.guarda([{"host": "dungeonmarvels.com", "bloqueo": {"desde": 1}, "activa": False}])
+        ritmo._bloqueadas[:] = [None, frozenset()]
+        for u in ("https://dungeonmarvels.com/x", "https://www.dungeonmarvels.com/x", "https://m.dungeonmarvels.com/x"):
+            with self.assertRaises(ritmo.Prohibida):
+                ritmo.espera(u)
+        ritmo._bloqueadas[:] = [None, frozenset()]
+
+    def test_busqueda_abierta_salta_subdominios_de_tus_tiendas(self):
+        from buscatron import abierta
+        urls = ["https://m.dungeonmarvels.com/p", "https://tienda.zacatrus.es/p", "https://otra.es/p"]
+        with mock.patch.object(abierta, "buscadores", return_value=(urls, [])),              mock.patch.object(abierta, "_lee_pagina", side_effect=lambda u, q: (200, [{"url": u, "titulo": q, "precio": 1}])) as lee:
+            abierta.busca("x", excluir_hosts={"dungeonmarvels.com", "zacatrus.es"})
+        self.assertEqual([c.args[0] for c in lee.call_args_list], ["https://otra.es/p"])
+
+
 if __name__ == "__main__":
     unittest.main()
