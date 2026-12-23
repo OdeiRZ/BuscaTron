@@ -3,6 +3,96 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.43] - 2026-12-23
+
+### Corregido (auditoría del 23/12)
+- Si la página perdía la respuesta de una búsqueda ya en marcha y la reintentaba, se lanzaba otra búsqueda completa a todas tus tiendas (hasta seis a la vez): ahora el servidor junta la búsqueda repetida con la que ya va.
+- Guardar una vigilada nueva o mandar el mensaje de prueba ya no se reintenta solo: podía crear la vigilada dos veces o mandarte la prueba dos veces.
+- Al reanudar una vigilada atrasada decía «se revisa ahora mismo»; ahora dice que se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min).
+
+## [0.25.42] - 2026-12-23
+
+### Corregido (auditoría del 23/12)
+- «Detectar envío» ya no pide la portada de una tienda «solo enlace» o bloqueada (Milanuncios, Wallapop…): BuscaTron no le hace ninguna petición.
+- Los subdominios de tus tiendas cuentan como la tienda: la búsqueda abierta se los salta y, si la tienda te bloqueó, el ritmo tampoco les deja hacer peticiones (p. ej. m.dungeonmarvels.com).
+- Ajustes solo guarda lo que se edita en la página; lo interno (captchas, avisos vistos, versión de claves…) ya no se puede pisar desde fuera.
+- Mi lista dice «(sin envío)» en el mínimo visto cuando el precio grande lleva el envío sumado.
+
+## [0.25.41] - 2026-12-23
+
+### Cambiado
+- «Un 15 % por debajo de su precio habitual» ya no avisa nunca por encima de tu objetivo (el de la vigilada o tu 🎯 del producto). La tarjeta de una vigilada con límite ya no lo menciona.
+- El bot de Telegram solo busca con /buscar: un «gracias» u «ok» consultaba tus 88 tiendas una a una. Ahora contesta cómo buscar.
+
+### Corregido
+- Una ficha de producto que la tienda rechaza (403, 429) cuenta como rechazo, igual que el listado: BuscaTron espera y, si sigue, la bloquea, en vez de volver a pedirla cada revisión.
+- Si Telegram fallaba en un trozo de un mensaje largo, la siguiente revisión reenviaba el aviso entero: ahora se reintenta ese trozo.
+- La búsqueda abierta descarta lo que no es un juego (zapatillas, figuras…), como ya se hacía con tus tiendas.
+
+## [0.25.40] - 2026-12-23
+
+### Corregido (revisión de código)
+- El historial abierto desde una vigilada ya no corta los precios por encima de su máximo (se ve cuando estuvo más caro) y aplica el idioma, los productos ocultados (🚫) y las webs descartadas, igual que Mi lista.
+- La referencia para detectar una web sospechosa solo usa tus tiendas activas de juego nuevo (ni segunda mano ni desactivadas).
+- Un identificador de vigilada no válido en la dirección del historial ya no da error.
+
+## [0.25.39] - 2026-12-23
+
+### Corregido
+- El historial abierto desde Mi lista o Avisos aplica los filtros de la vigilada: El Señor de los Anillos marcaba un mínimo de 10,16 € por un inserto de una búsqueda manual.
+- Para decidir si una web desconocida es sospechosa solo cuentan las tiendas de tu lista, no otras webs de fuera vistas antes.
+
+## [0.25.38] - 2026-12-22
+
+### Corregido
+- Milanuncios no se llegó a consultar nunca con «Tiranía» o «Titán»: la tilde rompía su dirección. Ahora va sin tildes (y Milanuncios queda como «solo enlace»).
+- «Envío gratis» en vez de «+ envío 0,00 €».
+
+## [0.25.37] - 2026-12-22
+
+### Corregido
+- «Vuelve a estar disponible» ya no avisa por encima de tu objetivo (antes, hasta un 15 % más: El Señor de los Anillos avisó a 62,99 € con objetivo de 59 €).
+
+## [0.25.36] - 2026-12-20
+
+### Corregido
+- «Abrir todas» muestra siempre cómo permitir las ventanas emergentes: no todos los navegadores dicen si las han bloqueado.
+
+## [0.25.35] - 2026-12-20
+
+### Corregido
+- «Abrir todas» explica con un mensaje fijo (no uno que desaparece) cómo permitir las ventanas emergentes.
+
+## [0.25.34] - 2026-12-20
+
+### Añadido
+- Botón «🔗 Abrir todas» para las tiendas que tienes que mirar tú: abre cada una en su pestaña con tu búsqueda puesta.
+
+## [0.25.33] - 2026-12-16
+
+### Corregido
+- ludoku.com y muevecubos.com son comparadores de precios, no tiendas: fuera de la búsqueda abierta, Mi lista y avisos.
+
+## [0.25.32] - 2026-12-07
+
+### Cambiado
+- Las ofertas de webs fuera de tu lista ya no llegan por Telegram: salen en la app con «⚠️ web fuera de tu lista, no verificada». Si están más de un 15 % por debajo de tu tienda más barata, no avisan (una tienda falsa avisó por Telegram el 7/12).
+
+## [0.25.31] - 2026-12-07
+
+### Corregido
+- dreamygentle.com (tienda falsa) fuera de la búsqueda abierta.
+
+## [0.25.30] - 2026-12-03
+
+### Corregido
+- preciosjuegosdemesa.es es un comparador: fuera de la búsqueda abierta y de Mi lista.
+
+## [0.25.29] - 2026-12-03
+
+### Corregido
+- Un aviso cuya oferta sube de precio pasa a decir el precio de ahora (o se quita si ya no cumple): La Sombra del Titán Loco seguía a 36,30 € con la tienda a 38,21 €.
+
 ## [0.25.28] - 2026-11-30
 
 ### Corregido (revisión de código)

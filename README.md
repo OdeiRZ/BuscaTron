@@ -6,7 +6,7 @@ Buscador y vigilante de precios **local** para tiendas online españolas, centra
 - **Datos en vivo**: no usa cachés ni comparadores intermedios, así que el precio es el que ves en la tienda.
 - **Tus datos se quedan en tu equipo**: lista de tiendas, historial y tokens se guardan en archivos locales que no se suben al repositorio.
 
-> Estado: **versión funcional** (v0.25.28). Consulta el [CHANGELOG](CHANGELOG.md).
+> Estado: **versión funcional** (v0.25.43). Consulta el [CHANGELOG](CHANGELOG.md).
 
 ## En el móvil y en el PC
 
@@ -71,7 +71,7 @@ La web está pensada para móvil (probada a 360 px) y escritorio. Arranca con el
 Pulsa «Vigilar esta búsqueda» (o crea una en la pestaña Vigiladas) y deja que BuscaTron la revise sola cada X horas mientras esté abierto (con el [arranque con Windows](#arranque-con-windows-y-bandeja), siempre).
 - **«Buscar ahora»** revisa una vigilada en ese momento. Mientras se revisa (también en las revisiones automáticas) sale «Buscando…», aunque recargues, la abras en el móvil o guardes otra. Si la editas mientras se revisa y cambias la búsqueda o sus filtros, al terminar se revisa otra vez con los cambios; si la borras, no quedan avisos suyos.
 - **Ordenar la lista**: en el orden en que las creaste (por defecto), las últimas creadas primero, por nombre, activas primero, la próxima en revisarse o las que llevan más sin revisarse; se recuerda. Encima, cuántas hay activas y cuántas en pausa.
-- **Aviso por precio objetivo** («menos de 39 €»), por **bajada respecto a la media histórica** del artículo («un 15 % menos de lo habitual»), o por ambos. Si un producto tiene **su propio objetivo (🎯)**, se usa ese en lugar del de la búsqueda («por debajo de tu objetivo para este producto de 30 €»); tiene que estar dentro del precio mínimo y máximo de la búsqueda. Un objetivo 🎯 **solo avisa si alguna búsqueda vigilada activa encuentra ese producto**: al ponerlo, BuscaTron te dice cuál lo cubre o, si ninguna, te ofrece vigilar la búsqueda en ese momento.
+- **Aviso por precio objetivo** («menos de 39 €»), por **bajada respecto a la media histórica** del artículo («un 15 % menos de lo habitual»), o por ambos. Ningún motivo avisa **por encima de tu objetivo**: es tu límite (la bajada respecto a la media solo cuenta en una vigilada sin objetivo ni precio máximo). Si un producto tiene **su propio objetivo (🎯)**, se usa ese en lugar del de la búsqueda («por debajo de tu objetivo para este producto de 30 €»); tiene que estar dentro del precio mínimo y máximo de la búsqueda. Un objetivo 🎯 **solo avisa si alguna búsqueda vigilada activa encuentra ese producto**: al ponerlo, BuscaTron te dice cuál lo cubre o, si ninguna, te ofrece vigilar la búsqueda en ese momento.
 - Cada seguimiento lleva las mismas opciones que la búsqueda: preventas, envío, segunda mano, otras webs y páginas por tienda.
 - **Comprueba la ficha del producto** antes de avisar: si su ficha dice que está agotado o en preventa (y no las incluyes), no avisa, aunque el listado de la tienda no lo diga. También el idioma (ver [Idioma de los juegos](#idioma-de-los-juegos)): un juego en francés no te avisa aunque su título esté en español.
 - No repite avisos: solo vuelve a avisar si el precio baja más, o pasados 30 días.
@@ -148,8 +148,8 @@ Con «Incluir segunda mano» se consultan además estas webs, y los resultados l
 
 | Web | Estado |
 |---|---|
-| Vinted | ✅ se consulta |
-| Milanuncios | ✅ se consulta |
+| Vinted | ⛔ bloqueada: rechazaba las consultas automáticas (403); no se le hace ninguna petición hasta que la reactives |
+| Milanuncios | 🔗 solo enlace: bloquea el acceso automático; BuscaTron no le hace ninguna petición |
 | Wallapop | 🔗 solo enlace: devuelve un 403 («Request blocked») a cualquier acceso automático, también con un navegador real |
 | eBay | 🔗 solo enlace: igual que Wallapop |
 
@@ -195,7 +195,7 @@ Con BuscaTron abierto en el ordenador, el bot también te responde (el menú «/
 
 | Orden | Qué hace |
 |---|---|
-| `/buscar civil war` (o escribir solo `civil war`) | busca en tus tiendas (en castellano y con stock) y te manda los 5 productos más baratos, agrupados, con las otras tiendas |
+| `/buscar civil war` (un mensaje sin la orden no busca: te recuerda cómo hacerlo) | busca en tus tiendas (en castellano y con stock) y te manda los 5 productos más baratos, agrupados, con las otras tiendas |
 | `/vigiladas` | tus búsquedas vigiladas, su última revisión y la próxima |
 | `/revisar` | revisa ahora todas las vigiladas activas; los avisos llegan como siempre |
 | `/ayuda` | la lista de órdenes |
@@ -263,9 +263,10 @@ Revisión con una búsqueda real («marvel champions», una página por tienda) 
 | ✅ Funcionan | Juegos de la Mesa Redonda, Zacatrus, Jugamos Una, Jugamos Otra, El Taller del Modelista, Mathom, Tablerum, Outlet Games, Ludus Belli, Bandua, Goblin Trader, Gameria, Más que Oca, Turol Games, Maldito Games, Planeton Games, Dracotienda, Dynos, **Amazon**; y de las añadidas el 17/11: Alcalá Comics, Comic Stores, Customeeple, Dragones y Losetas, EcoMimos, EGD Games, Empire Games, En Portada Comics, Espacio de Juegos, Generación X, Gigamesh, Homelands, Juegos de mesa y rol, Kame Kame, **Kaufland**, La Cueva Roja, Ludosaurus, Mono de Juegos, Ocio Central, Oz Juegos, Play Planet, Player vs Player, Quinto Elemento, Rampi Games, Santuario Games, Shuriken64 y Tu Juego de Mesa |
 | ➖ Responden, sin el producto probado | Tiendas MGI, Outlet-PC, 4 Dados, Akira Comics, Arcadia Comics, Don Dino, Joker Comics, N'Only Games, Tira y Mueve |
 | 🔗 Solo enlace | Ferretería Ibérica Madrid y Bixoto (con [importación a mano](#importar-a-mano)); Cuarto de Juegos, Doctor Panush y Mi Juego Bonito (responden 429), Arigatô Sevilla (error 500); Kinuma, Padis, Elkar, Ludoteca Maldita y Dados y cubitos (buscan con JavaScript sin cambiar la dirección); Buy Meeples (su página cuelga Chrome) |
-| ⛔ Bloqueada | Dungeon Marvels (desde el 9/11; se prueba sola cada 6 h) |
-| ❌ No añadidas | SomosJuegos, JugarXJugar y Warmus Games cortan la conexión a los programas; Ágora Comic falla al conectar |
-| 🛒 Segunda mano | Vinted y Milanuncios funcionan; Wallapop y eBay, solo enlace |
+| ⛔ Bloqueadas | Dungeon Marvels (desde el 9/11), Kaufland, Carrefour, Herofreaks y Vinted: BuscaTron no les hace ninguna petición (ni para ver si vuelven) hasta que las reactives tú |
+| 🔗 Solo enlace | 26, entre ellas Somos Juegos, Tablerum, El Corte Inglés, Fnac, GAME y las de segunda mano (y las que marques así): salen con tu búsqueda en «Tiendas que tienes que mirar tú», con «🔗 Abrir todas» y «📋 Pegar resultados» |
+| ❌ No añadidas | JugarXJugar y Warmus Games cortan la conexión a los programas; Ágora Comic falla al conectar |
+| 🛒 Segunda mano | Milanuncios, Wallapop y eBay, solo enlace; Vinted, bloqueada |
 
 Kaufland pide a veces una comprobación humana: con «abrir una ventana» activado en Ajustes → Navegador, la resuelves tú en la ventana de Chrome y la sesión queda guardada.
 
