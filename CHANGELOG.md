@@ -3,6 +3,13 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.55] - 2026-12-23
+
+### Corregido (undécima revisión de código)
+- Si un error de envío es definitivo o pasajero se decide por su tipo y su código, donde salta, no buscando palabras en su texto: el rechazo de contraseña de Gmail (535) ya no se reintenta para siempre, y un «454 inténtalo luego» del correo sí se reintenta. En Ajustes → «Probar», un error definitivo lleva «(no se reintenta)».
+- La dirección de una web desconocida cuenta por su camino (…/juegos-de-mesa/…), no por su nombre, que lo juzga la regla de webs de juegos: «tarot-cartas.es» ya no se cuela. «lacasadecartas» vuelve a contar.
+- Lo que «te llegó» en un aviso de Telegram sale de la misma cifra que el mensaje (su oferta y otras 3 tiendas), y los nombres de las tiendas se cargan una vez por envío.
+
 ## [0.25.54] - 2026-12-23
 
 ### Corregido (décima revisión de código)

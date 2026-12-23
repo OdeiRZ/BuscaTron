@@ -378,14 +378,15 @@ def _envia_avisos(seg, nuevos, ts):
     if not nuevos or not canales:
         return {}
     grupos = agrupa(nuevos)
-    lineas = [linea_grupo(g, con_motivo=True) for g in grupos[:10]]
+    nombres = _nombres()
+    lineas = [linea_grupo(g, con_motivo=True, nombres=nombres, otras=OTRAS_EN_AVISO) for g in grupos[:10]]
     if len(grupos) > 10:
         lineas.append(f"… y {len(grupos) - 10} productos más en la pestaña Avisos")
     envio = notifica.envia(canales, f"BuscaTron · {seg['nombre']}", "\n\n".join(lineas))
     llego = any(v is None for v in envio.values())                  # por algún canal llegó
     reintentar = not llego and any(v and not notifica.permanente(v) for v in envio.values())   # lo pasajero, sí
-    # lo que sale en el mensaje: de cada uno de los 10 primeros productos, su oferta y las otras 3 que se nombran (linea_grupo)
-    en_el_mensaje = {id(x) for g in grupos[:10] for x in g[:4]}
+    # lo que sale en el mensaje: de cada uno de los 10 primeros productos, su oferta y las OTRAS_EN_AVISO que se nombran
+    en_el_mensaje = {id(x) for g in grupos[:10] for x in g[:1 + OTRAS_EN_AVISO]}
     with bd.conecta() as c:
         for x in nuevos:
             if x.get("_aviso_id"):
@@ -793,6 +794,7 @@ def linea_grupo(g, con_motivo=False, nombres=None, otras=3):
     return "\n".join(partes)
 
 
+OTRAS_EN_AVISO = 3         # en un aviso por Telegram, de cada producto se nombran su oferta y estas otras tiendas
 MAX_RESUMEN = 30           # productos por resumen; Telegram lo trocea si no cabe en un mensaje
 
 

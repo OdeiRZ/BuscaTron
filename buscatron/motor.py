@@ -3,6 +3,7 @@ import concurrent.futures as cf
 import re
 import threading
 import time
+from urllib.parse import urlparse
 
 from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, ritmo, tiendas as cfg
 
@@ -204,13 +205,14 @@ def exige_juego(consulta):
 # En el nombre de una web: «juegosdemesa.es», «mundocartas.es», «dadosycubitos.es» (no «keyboardshop», «cuidados»,
 # «papelcartas», «cartasdeamor» ni «tarot-cartas»)
 JUEGO_WEB = re.compile(r"juego|boardgame|ludo|meeple|tablero|jugon|jocs|jeux"
-                       r"|(?:^|[.-]|mundo|tienda|todo|reino|club|casade(?:los)?)dados|(?:mundo|tienda|todo|reino|club)cartas")
+                       r"|(?:^|[.-]|mundo|tienda|todo|reino|club|casade(?:los)?)dados|(?:mundo|tienda|todo|reino|club|casade(?:las)?)cartas")
 
 
 def _parece_juego_web(x):
     """Una oferta de una web desconocida, en una búsqueda de una palabra: ¿es un juego? Lo dice su título, su dirección o el
     nombre de la web."""
-    return bool(JUEGO.search(extract.normaliza(x["titulo"] + " " + (x.get("url") or "")))
+    camino = urlparse(x.get("url") or "").path          # el nombre de la web lo juzga JUEGO_WEB, no JUEGO («tarot-cartas.es»)
+    return bool(JUEGO.search(extract.normaliza(x["titulo"] + " " + camino))
                 or JUEGO_WEB.search(cfg.sin_www(x.get("tienda") or "")))
 
 

@@ -122,12 +122,26 @@ def correo(asunto, texto, a=None):
         s.send_message(m)
 
 
+SIN_REINTENTO = " (no se reintenta)"     # marca de un error que no se arregla insistiendo (envia la pone; permanente la lee)
+
+
+def _definitivo(e):
+    """¿Este error no se arregla insistiendo? Por su tipo y su código, no por su texto (cada proveedor lo escribe a su
+    manera): falta algo en Ajustes; Telegram rechaza el mensaje o responde 4xx (salvo 429: token revocado, chat que no
+    existe…); el correo no acepta el usuario o la contraseña, no admite lo que hace falta o responde 5xx. Lo demás (sin red,
+    429, 5xx de Telegram, 4xx del correo como «454 inténtalo luego») es pasajero."""
+    if isinstance(e, (ValueError, RuntimeError, smtplib.SMTPAuthenticationError, smtplib.SMTPNotSupportedError)):
+        return True
+    if isinstance(e, urllib.error.HTTPError):
+        return 400 <= e.code < 500 and e.code != 429
+    if isinstance(e, smtplib.SMTPResponseException):
+        return e.smtp_code >= 500
+    return False
+
+
 def permanente(error):
-    """¿Un error de envío que no se arregla insistiendo? Falta el token o el chat, Telegram lo rechaza (400, 401, 403, 404:
-    token revocado, chat que no existe…) o el correo no acepta el usuario. Lo pasajero (sin red, 429, 5xx) sí se reintenta."""
-    e = error or ""
-    return ("falta" in e or "rechazó" in e or "Authentication" in e or "authentication" in e
-            or any(f"HTTP Error {c}" in e for c in (400, 401, 403, 404)))
+    """¿El error que devolvió envia es de los que no se arreglan insistiendo?"""
+    return bool(error) and error.endswith(SIN_REINTENTO)
 
 
 def envia(canales, asunto, texto):
@@ -144,5 +158,5 @@ def envia(canales, asunto, texto):
                 continue
             informe[c] = None
         except Exception as e:
-            informe[c] = str(e)[:120]
+            informe[c] = (str(e) or e.__class__.__name__)[:120] + (SIN_REINTENTO if _definitivo(e) else "")
     return informe

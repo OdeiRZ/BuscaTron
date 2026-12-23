@@ -828,7 +828,7 @@ class SeptimaRevision(RevisionIndependiente):
             self.assertEqual(c.execute("SELECT COUNT(*), MIN(ts), MAX(pendiente) FROM avisos").fetchone()[:], (1, 100, 1))   # el mismo, desde el 1.º
 
     def test_webs_de_cartas_y_dados(self):
-        for tienda, sale in (("mundocartas.es", True), ("tiendadados.es", True), ("cartas-magic.es", True),
+        for tienda, sale in (("mundocartas.es", True), ("tiendadados.es", True), ("cartas-magic.es", False),     # v0.25.55: por su nombre, no
                              ("cuidadosdelapiel.es", False), ("soldadosdeplomo.es", False)):
             self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
 
@@ -937,7 +937,7 @@ class NovenaRevision(RevisionIndependiente):
         x = {"url": "u", "tienda": "a.es", "titulo": "X"}
         self._envia(seg, _revisa_con(sid, seg, [dict(x, precio=30)], 100), 100, ok=False)     # a 30: no llega
         n = _revisa_con(sid, seg, [dict(x, precio=20)], 200)                                  # reintento a 20…
-        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "falta el token o el chat de Telegram"}):
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "falta el token o el chat de Telegram" + seguimiento.notifica.SIN_REINTENTO}):
             seguimiento._envia_avisos(seg, n, 200)                                            # …sin token: no llegó
         with bd.conecta() as c:
             self.assertEqual(c.execute("SELECT pendiente, avisado FROM avisos").fetchone()[:], (0, 30))   # no se reintenta, ni se da por avisado a 20
@@ -962,14 +962,24 @@ class DecimaRevision(RevisionIndependiente):
     def test_un_token_revocado_no_se_reintenta_para_siempre(self):
         sid, seg = self._vig_tg()
         n = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], 100)
-        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "HTTP Error 401: Unauthorized"}):
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "HTTP Error 401: Unauthorized" + seguimiento.notifica.SIN_REINTENTO}):
             seguimiento._envia_avisos(seg, n, 100)
         with bd.conecta() as c:
             self.assertEqual(c.execute("SELECT pendiente FROM avisos").fetchone()[0], 0)
         from buscatron import notifica
-        for e, perm in (("HTTP Error 400: Bad Request", True), ("HTTP Error 403: Forbidden", True), ("falta el token o el chat de Telegram", True),
-                        ("HTTP Error 429: Too Many Requests", False), ("HTTP Error 502: Bad Gateway", False), ("<urlopen error timed out>", False)):
-            self.assertEqual(notifica.permanente(e), perm, e)
+        import io
+        import smtplib
+        import urllib.error
+        http = lambda c: urllib.error.HTTPError("u", c, "x", {}, io.BytesIO(b""))      # noqa: E731
+        casos = ((http(400), True), (http(401), True), (http(403), True), (ValueError("falta el token o el chat de Telegram"), True),
+                 (RuntimeError("Telegram rechazó el mensaje"), True), (http(429), False), (http(502), False), (OSError("timed out"), False),
+                 (smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted"), True),      # Gmail
+                 (smtplib.SMTPResponseException(454, b"4.7.0 Temporary authentication failure"), False),          # pasajero
+                 (smtplib.SMTPNotSupportedError("SMTP AUTH extension not supported by server."), True))
+        for e, perm in casos:
+            with mock.patch.object(notifica, "telegram", side_effect=e):
+                r = notifica.envia(["telegram"], "a", "b")["telegram"]
+            self.assertEqual(notifica.permanente(r), perm, repr(e))
 
     def test_te_llego_solo_lo_que_sale_en_el_mensaje(self):
         sid, seg = self._vig_tg()
@@ -985,8 +995,10 @@ class DecimaRevision(RevisionIndependiente):
 
     def test_cartas_y_dados_en_el_nombre_de_una_web(self):
         for tienda, sale in (("mundocartas.es", True), ("dadosycubitos.es", True), ("cartas-y-dados.es", True), ("lacasadelosdados.es", True),
-                             ("cartasdeamor.com", False), ("tarot-cartas.es", False), ("papelcartas.es", False), ("cuidadosdelapiel.es", False)):
-            self.assertEqual(bool(motor.JUEGO_WEB.search(tienda)), sale, tienda)
+                             ("lacasadecartas.es", True), ("cartasdeamor.com", False), ("tarot-cartas.es", False), ("papelcartas.es", False),
+                             ("cuidadosdelapiel.es", False)):
+            self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
+        self.assertTrue(motor._parece_juego_web({"titulo": "Vantage", "url": "https://tienda.es/juegos-de-mesa/vantage", "tienda": "tienda.es"}))
 
 
 if __name__ == "__main__":
