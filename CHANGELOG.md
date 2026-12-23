@@ -3,6 +3,15 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.51] - 2026-12-23
+
+### Corregido (séptima revisión de código)
+- Un aviso cuyo primer envío por Telegram falla ya no se borra y se vuelve a crear en cada revisión (salía como «aviso nuevo» todas las veces): se reintenta ese mismo aviso, con su fecha, mientras siga valiendo.
+- Telegram tarda como mucho 2 minutos de reloj por mensaje, contando lo que tardan los envíos y todos los reintentos.
+- Las fichas que se leen antes de avisar van por orden: primero lo nuevo, después los avisos pendientes que se van a reenviar y al final los que ya avisaron. Los pendientes que no se pueden enviar (sin Telegram ni correo, o de una web de fuera) no gastan peticiones.
+- Las webs de cartas y dados vuelven a contar como de juegos por su nombre («mundocartas», «tiendadados», «cartas-…»), sin colar «cuidados» ni «soldados».
+- Una sola regla para saber por dónde se envía un aviso.
+
 ## [0.25.50] - 2026-12-23
 
 ### Corregido (sexta revisión de código)

@@ -233,6 +233,16 @@ def _motivo(c, seg, x):
     return None
 
 
+def _canales(seg):
+    """Por dónde se envían los avisos de esta vigilada (además de la pestaña Avisos): Telegram y correo."""
+    return [k for k in (seg.get("canales") or "").split(",") if k in ("telegram", "correo")]
+
+
+def _se_envia(seg, x):
+    """¿Este aviso sale de la app? No si la vigilada no tiene Telegram ni correo, ni si es de una web fuera de tu lista."""
+    return bool(_canales(seg)) and x.get("origen") != "web"
+
+
 def _tope(seg, x):
     """Tu límite para este producto: su 🎯 o, si no tiene, el objetivo de la vigilada (o su precio máximo). None: sin límite."""
     return x["objetivo_producto"] if x.get("objetivo_producto") is not None else objetivo_de(seg)
@@ -330,32 +340,37 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
         real = _motivo(c, seg, x)
         motivo = _completa(seg, opc, modo, x, real, medianas, min_mio)
         previo = previos.get(x["url"])
-        sigue = None
         if previo:
             # frente a lo visto antes del aviso; pasado un mes, como un aviso de hoy (una bajada que dura es ya su precio)
             antes = previo["ts"] if ts - previo["ts"] < REAVISO_DIAS * 86400 else ts
-            sigue = _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": antes}), medianas, min_mio)
+            sigue = motivo if antes == ts else _completa(seg, opc, modo, x, _motivo(c, seg, {**x, "_ts": antes}), medianas, min_mio)
             if not sigue:
                 c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
             elif sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005:
                 c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?) WHERE id=?",
                           (x["precio"], sigue, previo["precio"], previo["id"]))
+            if previo["pendiente"]:     # no se pudo enviar: se reintenta ESE aviso (no es uno nuevo) mientras siga valiendo
+                if sigue and _se_envia(seg, x):
+                    nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"], "_reenvio": True})
+                elif sigue:             # ya no hay por dónde enviarlo: deja de estar pendiente
+                    c.execute("UPDATE avisos SET pendiente=0 WHERE id=?", (previo["id"],))
+                continue
         if real and motivo and _apunta_aviso(c, seg["id"], x, ts):
             cur = c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
                             (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
             nuevos.append({**x, "motivo": motivo, "_aviso_id": cur.lastrowid})
-        elif previo and previo["pendiente"] and sigue:      # no se pudo enviar y sigue valiendo: se reintenta
-            if x.get("origen") != "web" and any(k in seg["canales"].split(",") for k in ("telegram", "correo")):
-                nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"], "_reenvio": True})
-            else:                                               # ya no hay por dónde enviarlo: deja de estar pendiente
-                c.execute("UPDATE avisos SET pendiente=0 WHERE id=?", (previo["id"],))
     return nuevos
+
+
+def solo_nuevos(avisos):
+    """Los avisos nuevos de verdad (sin los reintentos de los que no se pudieron enviar), para contarlos o enseñarlos."""
+    return [x for x in avisos if not x.get("_reenvio")]
 
 def _envia_avisos(seg, nuevos, ts):
     """Manda los avisos nuevos por los canales de la vigilada. Si no llegan por ninguno, quedan pendientes y la
     siguiente revisión lo intenta otra vez (antes se daban por avisados y no se repetían en 30 días)."""
-    canales = [k for k in seg["canales"].split(",") if k in ("telegram", "correo")]
-    nuevos = [x for x in nuevos if x.get("origen") != "web"]      # webs fuera de tu lista: solo en la app, con su advertencia
+    canales = _canales(seg)
+    nuevos = [x for x in nuevos if _se_envia(seg, x)]      # webs fuera de tu lista: solo en la app, con su advertencia
     if not nuevos or not canales:
         return {}
     grupos = agrupa(nuevos)
@@ -439,12 +454,14 @@ def _revisa(seg_id, enviar, automatica=False):
         # preventa o en qué idioma está (Amazon traduce sus títulos).
         with bd.conecta() as c0:
             con_aviso = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0", (seg_id,))}
-            nuevo = {x["url"] for x in res if _motivo(c0, seg, {**x, "_ts": ts})}
-            nuevo |= {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=1", (seg_id,))}   # se reenvían
-            candidatos = [x for x in res if x["url"] in nuevo or x["url"] in con_aviso]
+            pendientes = {r[0] for r in c0.execute("SELECT url FROM avisos WHERE seg_id=? AND oculto=0 AND pendiente=1", (seg_id,))}
+            nuevo = {x["url"] for x in res if x["url"] not in pendientes and _motivo(c0, seg, {**x, "_ts": ts})}
+            reenvio = {x["url"] for x in res if x["url"] in pendientes and _se_envia(seg, x)}    # los que se van a reenviar
+            candidatos = [x for x in res if x["url"] in nuevo or x["url"] in reenvio or x["url"] in con_aviso]
         lista = motor.cfg.carga()
         por_tienda = {}
-        for x in sorted(candidatos, key=lambda x: (x["url"] not in nuevo, x["precio"])):     # lo que avisaría, antes
+        orden = lambda x: (0 if x["url"] in nuevo else 1 if x["url"] in reenvio else 2, x["precio"])     # noqa: E731
+        for x in sorted(candidatos, key=orden):         # lo nuevo, antes; luego lo que se reenvía; al final, lo que ya avisó
             if len(por_tienda.setdefault(x.get("tienda"), [])) < FICHAS_POR_AVISO:
                 por_tienda[x.get("tienda")].append(x)
         progreso.fase(progreso.actual(), "Comprobando las fichas antes de avisar")
@@ -461,7 +478,7 @@ def _revisa(seg_id, enviar, automatica=False):
         with bd.conecta() as c:
             nuevos = _registra_avisos(c, seg, opc, modo, res, ts)
             caidas = tiendas_caidas(informe)
-            n = sum(1 for x in nuevos if not x.get("_reenvio"))     # los reintentos de antes no son avisos nuevos
+            n = len(solo_nuevos(nuevos))     # los reintentos de antes no son avisos nuevos
             estado = (f"{productos(res)}, {n} aviso{'' if n == 1 else 's'} nuevo{'' if n == 1 else 's'}"
                       + (f", {caidas} tienda{'' if caidas == 1 else 's'} sin respuesta" if caidas else ""))
             c.execute("UPDATE seguimientos SET ultima=?, estado=?, duracion=? WHERE id=?", (ts, estado, time.time() - ts, seg_id))
@@ -469,7 +486,7 @@ def _revisa(seg_id, enviar, automatica=False):
         if enviar:
             # límites de Amazon con lo que de verdad vale: sin agotados, preventas (si no las quieres) ni otros idiomas
             envio = {**envio, **_avisa_limites(seg, [x for x in res if _vale(seg, opc, modo, x)])}
-        return {"resultados": len(res), "avisos": nuevos, "envio": envio}, seg
+        return {"resultados": len(res), "avisos": solo_nuevos(nuevos), "envio": envio}, seg
     except Exception as e:
         # Se anota la revisión aunque falle: si no, el programador la repetiría cada minuto contra todas las tiendas
         # (una ráfaga así es lo que hace que una tienda bloquee tu conexión).
@@ -531,7 +548,7 @@ def _avisa_pegados_en(seg, host, enviar):
         nuevos = _registra_avisos(c, seg, opc, modo, res, ts)
     if enviar:
         _envia_avisos(seg, nuevos, ts)
-    return sum(1 for x in nuevos if not x.get("_reenvio"))
+    return len(solo_nuevos(nuevos))
 
 
 ENVIO_ESTIMADO, GRATIS_ESTIMADO = 4.95, 50.0      # envío de una tienda de la que aún no se sabe
@@ -712,7 +729,7 @@ def _avisa_limites(seg, res):
     """Telegram (o correo) solo si hay un cambio de límites: Amazon baja de su mínimo histórico o sube de su máximo (camelcamelcamel).
     Ya no se manda un resumen en cada revisión: si no ha cambiado nada, no se manda nada."""
     from . import referencia
-    canales = [k for k in seg["canales"].split(",") if k in ("telegram", "correo")]
+    canales = _canales(seg)
     if not canales:
         return {}
     cambios = referencia.limites_de(res)

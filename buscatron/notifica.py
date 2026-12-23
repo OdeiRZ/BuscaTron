@@ -11,6 +11,7 @@ from email.message import EmailMessage
 from . import ajustes
 
 
+LIMITE_TELEGRAM = 120     # segundos, como mucho, para mandar un mensaje (con sus reintentos)
 MAX_TELEGRAM = 4000        # Telegram rechaza los mensajes de más de 4096 caracteres
 
 
@@ -37,15 +38,19 @@ def telegram(texto, a=None):
     if not (a["telegram_token"] and a["telegram_chat"]):
         raise ValueError("falta el token o el chat de Telegram")
     url = f"https://api.telegram.org/bot{a['telegram_token']}/sendMessage"
-    queda = 120                 # segundos que se puede esperar en todo el mensaje (la revisión no se para más)
+    fin = time.monotonic() + LIMITE_TELEGRAM     # todo el mensaje, esperas y envíos: la revisión no se para más que esto
     for i, trozo in enumerate(trocea(texto)):
         datos = urllib.parse.urlencode({"chat_id": a["telegram_chat"], "text": trozo,
                                         "disable_web_page_preview": "true"}).encode()
-        # Si ya salió algún trozo, el que falla se reintenta: si no, la siguiente revisión reenviaba el mensaje entero
+        # El primer trozo no se reintenta (si falla, nada ha salido: la siguiente revisión lo vuelve a intentar entero). Los
+        # demás sí, porque lo anterior ya llegó y reenviarlo todo repetiría lo que ya tienes.
         for intento in range(3 if i else 1):
             ultimo = intento == (2 if i else 0)
+            queda = fin - time.monotonic()
+            if queda <= 1:
+                raise TimeoutError("Telegram no responde a tiempo")
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=20) as r:
+                with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=min(20, queda)) as r:
                     respuesta = json.load(r)
             except urllib.error.HTTPError as e:
                 if (e.code != 429 and e.code < 500) or ultimo:
@@ -53,27 +58,21 @@ def telegram(texto, a=None):
                 espera = 3
                 if e.code == 429:          # «demasiados mensajes»: Telegram dice cuánto esperar
                     try:
-                        espera = int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3)
+                        espera = max(1, int((json.loads(e.read() or b"{}").get("parameters") or {}).get("retry_after") or 3))
                     except Exception:      # noqa: BLE001  (si no se entiende, lo de siempre)
                         espera = 3
-                    # Sin nada enviado aún, no se para la revisión: queda para la siguiente. Con parte ya enviada, se espera
-                    # (hasta 2 min): si no, la siguiente revisión mandaría otra vez lo que ya llegó
-                    if espera > (queda if i else min(30, queda)):
-                        raise
-                    espera = max(espera, 1)
-                queda -= espera
+                if time.monotonic() + espera >= fin:
+                    raise
                 time.sleep(espera)
                 continue
             except (OSError, ValueError, http.client.HTTPException):    # sin red, respuesta cortada o ilegible: pasajero
-                if ultimo or queda < 3:
+                if ultimo or time.monotonic() + 3 >= fin:
                     raise
-                queda -= 3
                 time.sleep(3)
                 continue
             if not respuesta.get("ok"):
                 raise RuntimeError("Telegram rechazó el mensaje")
             break
-
 
 def detectar_chat(a=None):
     """Lee el último mensaje enviado al bot y devuelve su chat_id."""

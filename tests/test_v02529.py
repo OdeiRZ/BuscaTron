@@ -799,5 +799,53 @@ class SextaRevision(RevisionIndependiente):
         self.assertLessEqual(sum(esperas), 120)
 
 
+class SeptimaRevision(RevisionIndependiente):
+    """v0.25.51: lo que encontró la revisión de código de v0.25.50."""
+
+    def test_el_primer_envio_falla_y_se_reintenta_ese_mismo_aviso(self):
+        sid, seg = self._vig()
+        seg["canales"] = "app,telegram"
+        x = {"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}
+        n = _revisa_con(sid, seg, [dict(x)], 100)
+        self.assertEqual(len(seguimiento.solo_nuevos(n)), 1)          # el aviso nuevo
+        with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "sin red"}):
+            seguimiento._envia_avisos(seg, n, 100)
+        for t in (200, 300):                                          # Telegram sigue caído
+            n = _revisa_con(sid, seg, [dict(x)], t)
+            self.assertEqual((len(n), len(seguimiento.solo_nuevos(n))), (1, 0))      # se reintenta, pero no es nuevo
+            with mock.patch.object(seguimiento.notifica, "envia", return_value={"telegram": "sin red"}):
+                seguimiento._envia_avisos(seg, n, t)
+        with bd.conecta() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*), MIN(ts), MAX(pendiente) FROM avisos").fetchone()[:], (1, 100, 1))   # el mismo, desde el 1.º
+
+    def test_webs_de_cartas_y_dados(self):
+        for tienda, sale in (("mundocartas.es", True), ("tiendadados.es", True), ("cartas-magic.es", True),
+                             ("cuidadosdelapiel.es", False), ("soldadosdeplomo.es", False)):
+            self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": f"https://{tienda}/p", "tienda": tienda}), sale, tienda)
+
+    def test_telegram_dos_minutos_de_reloj_tambien_lo_que_tardan_los_envios(self):
+        from buscatron import notifica
+        reloj = [0.0]
+
+        def abre(req, timeout=0):
+            reloj[0] += 20 if reloj[0] else 0                           # el primer trozo sale; los demás tardan 20 s y fallan
+            if reloj[0] == 0:
+                reloj[0] = 0.001
+
+                class R:
+                    def __enter__(self): return self
+                    def __exit__(self, *a): return False
+                    def read(self): return b'{"ok": true}'
+                return R()
+            raise OSError("tiempo agotado")
+        texto = (chr(10) * 2).join(c * 3990 for c in "abcd")
+        with mock.patch.object(notifica.urllib.request, "urlopen", abre), \
+             mock.patch.object(notifica.time, "monotonic", lambda: reloj[0]), \
+             mock.patch.object(notifica.time, "sleep", lambda t: reloj.__setitem__(0, reloj[0] + t)):
+            with self.assertRaises(OSError):
+                notifica.telegram(texto, {"telegram_token": "k", "telegram_chat": "1"})
+        self.assertLessEqual(reloj[0], notifica.LIMITE_TELEGRAM + 20)
+
+
 if __name__ == "__main__":
     unittest.main()
