@@ -10,6 +10,7 @@ from . import tiendas
 INTERVALO = 15
 _cerrojo = threading.Lock()
 _turno = {}           # host -> momento (time.monotonic) a partir del cual le toca la siguiente petición
+_hecho = {}           # host -> momento (time.monotonic) de su última petición de verdad
 
 
 def host(url):
@@ -21,7 +22,8 @@ class SinLista(RuntimeError):
 
 
 class Prohibida(ValueError):
-    """Petición a una tienda que te ha bloqueado: no se hace ninguna hasta que la reactives."""
+    """Petición a una tienda que no se consulta: te ha bloqueado (hasta que la reactives), es «solo enlace» o de las que nunca
+    se consultan (Bixoto…)."""
 
 
 _bloqueadas = [None, frozenset()]      # (marca del archivo de tiendas, hosts bloqueados)
@@ -41,9 +43,10 @@ def _comprueba(h):
             lista = tiendas.lee_json(tiendas.RUTA) if marca is None or marca[1] is not None else []     # lee_json reintenta
         except OSError as e:             # si aun así falla, no se pide nada (y no es culpa de la tienda: no cuenta como caída)
             raise SinLista(f"no se pudo leer la lista de tiendas ({e})") from None
-        _bloqueadas[:] = [marca, frozenset(host("https://" + t["host"]) for t in lista if t.get("bloqueo"))]
+        _bloqueadas[:] = [marca, frozenset({host("https://" + t["host"]) for t in lista if t.get("bloqueo") or t.get("manual")}
+                                           | {host("https://" + h) for h in tiendas.MANUALES})]     # Bixoto…: estén o no en tu lista
     if h in _bloqueadas[1] or any(h.endswith("." + b) for b in _bloqueadas[1]):      # también sus subdominios (m., tienda.…)
-        raise Prohibida("esa tienda te ha bloqueado: no se le hace ninguna petición hasta que la reactives")
+        raise Prohibida("esa tienda no se consulta (te bloqueó o es «solo enlace»): no se le hace ninguna petición")
 
 
 def espera(url):
@@ -61,3 +64,22 @@ def espera(url):
         time.sleep(pausa)
         _comprueba(h)                   # pudo bloquearte mientras esperaba su turno
     return pausa
+
+
+def justo_antes(url):
+    """Justo antes de hacer la petición: si la anterior a esa web fue hace menos de INTERVALO, espera lo que falte. El turno
+    de espera() se reserva al pedir la página, pero en Chrome (uno solo, por orden) dos páginas de la misma tienda que
+    esperaron en su cola podían abrirse seguidas: eso es una ráfaga."""
+    h = host(url)
+    if not h or h in ("127.0.0.1", "localhost"):
+        return
+    _comprueba(h)
+    while True:
+        with _cerrojo:
+            ahora = time.monotonic()
+            falta = _hecho.get(h, ahora - INTERVALO) + INTERVALO - ahora
+            if falta <= 0:
+                _hecho[h] = ahora
+                return
+        time.sleep(falta)
+        _comprueba(h)

@@ -3,6 +3,21 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.57] - 2026-12-26
+
+### Corregido (revisión del código completo)
+- El ritmo de 15 s por tienda se cumple al hacer la petición de verdad: en Chrome se reservaba al entrar en su cola, y dos páginas de la misma tienda que esperaron juntas podían abrirse con segundos de diferencia (una ráfaga).
+- Las redirecciones también esperan su turno y nunca van a una tienda que no se consulta.
+- El freno general (ritmo) no deja hacer ninguna petición a una tienda bloqueada, «solo enlace» o de las que nunca se consultan (Bixoto, Ferretería), estén o no en tu lista.
+- Los rechazos (403) y las esperas tras un fallo solo se olvidan cuando la tienda responde de verdad (con productos o «nada que coincida»): un 5xx o un 404 ya no los ponen a cero.
+- Si la cola del Chrome de BuscaTron se atasca, esas tiendas salen como «no consultadas esta vez», no como «sin respuesta» (pasó en too many bones el 26/12: «6 tiendas sin respuesta»).
+- Bot de Telegram: «Detectar chat» solo puede guardar tu chat (un desconocido que escriba al bot ya no puede quedarse con tus avisos); /revisar respeta la espera de las tiendas que acaban de pedir captcha y avisa si BuscaTron se reinicia a mitad.
+- El mismo producto de la misma tienda por dos direcciones en la misma revisión da un solo aviso.
+- Las fichas que se leen antes de avisar van a la vez entre tiendas (cada tienda a su ritmo): menos minutos de espera por revisión.
+- Correo: un puerto que no es un número se dice como fallo de Ajustes (no se reintenta en bucle) y la conexión se cierra aunque falle STARTTLS.
+- La lista de tiendas lee los ajustes una vez.
+- Las pruebas no pueden salir a internet: una prueba mal simulada ya no puede hacer una petición de verdad a una tienda.
+
 ## [0.25.56] - 2026-12-23
 
 ### Corregido (duodécima revisión de código)

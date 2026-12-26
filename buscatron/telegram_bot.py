@@ -79,7 +79,12 @@ def revisar():
     if servicio.saliendo():
         return responde("BuscaTron se está reiniciando: vuelve a escribirme en un minuto.")
     responde(f"Revisando {len(activas)} búsqueda(s) vigilada(s), de una en una. Los avisos te llegarán como siempre.")
-    saltadas = [s["nombre"] for s in activas if seguimiento.revisa(s["id"]).get("ocupado")]
+    saltadas = []
+    for s in activas:
+        if servicio.saliendo():
+            return responde("BuscaTron se está reiniciando: he parado la revisión. Vuelve a escribirme en un minuto.")
+        if seguimiento.revisa(s["id"], automatica=True).get("ocupado"):     # automática: respeta los captchas recientes
+            saltadas.append(s["nombre"])
     responde("Revisión terminada." + (f" No he repetido {', '.join(saltadas)}: ya se estaba revisando." if saltadas else ""))
 
 
@@ -127,9 +132,13 @@ def _bucle():
             m = u.get("message") or {}
             if not m.get("chat"):
                 continue
-            ultimo_chat = str(m["chat"]["id"])
-            if ultimo_chat != str(a.get("telegram_chat") or ""):
-                continue                                  # solo obedece a tu chat
+            chat, tuyo = str(m["chat"]["id"]), str(a.get("telegram_chat") or "")
+            if not tuyo:                                  # aún sin chat: es el que «Detectar chat» guardará (no obedece a nadie)
+                ultimo_chat = chat
+                continue
+            if chat != tuyo:
+                continue                                  # solo obedece a tu chat (y un desconocido nunca pasa por «Detectar chat»)
+            ultimo_chat = chat
             threading.Thread(target=_protegido, args=(m.get("text", ""),), daemon=True).start()
 
 

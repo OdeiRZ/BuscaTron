@@ -12,6 +12,8 @@ DESAFIO_SIN_RESOLVER = ("pide demostrar que eres humano (captcha): se abrió una
 DESAFIO = "pide demostrar que eres humano (captcha). Para resolverlo tú, activa en Ajustes → Navegador la opción de abrir una ventana"
 ESPERA_CAPTCHA = "no se ha consultado: pidió captcha hace poco y las revisiones automáticas esperan unas horas (tus búsquedas sí la consultan)"
 NO_CONSULTADA = "no se ha consultado esta vez (no se pudo leer tu lista de tiendas); se consultará en la próxima búsqueda"
+COLA_NAVEGADOR = "no se ha consultado esta vez: el navegador de BuscaTron iba con retraso; se consultará en la próxima"
+NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR)     # no es cosa de la tienda: ni caída ni consulta suya
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
 MIN_HISTORIAL = 3
 PAUSA = 0.6                 # segundos entre dos peticiones seguidas a la misma tienda (para no parecer un ataque)
@@ -267,6 +269,8 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     except ritmo.SinLista:
         return h, [], NO_CONSULTADA
     except Exception as e:
+        if "navegador tenía demasiadas páginas" in str(e) or "has been closed" in str(e):
+            return h, [], COLA_NAVEGADOR          # el Chrome de BuscaTron (su cola o un cierre), no la tienda
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
             marca_caida(h)
         return h, [], f"no se pudo conectar ({str(e)[:60]})"
@@ -298,7 +302,7 @@ def _tienda_viva(t, consulta, nav, paginas, estados):
         registra_rechazo(h, r[2])
     elif _hilo_rechazo.hubo:
         pass                                                 # respondió, pero rechazó una página siguiente: no se olvida
-    else:
+    elif r[1] or (r[2] or "").startswith(SIN_COINCIDENCIAS):  # leyó su listado (un 5xx o un 404 no es «responde bien»)
         _rechazos.pop(h, None)
         limpia_caida(h)                                      # ha respondido: se olvida que estuvo caída
         if h in _captchas():                                 # y que pidió captcha (p. ej. lo resolviste en la ventana)
@@ -945,13 +949,13 @@ def historial_producto(grupo, filtro=None):
 def es_caida(err):
     """True si la tienda no respondió (red, captcha, error HTTP…); «no tiene nada que coincida» es una respuesta, y
     NO_CONSULTADA no es cosa de la tienda."""
-    return bool(err) and not err.startswith(SIN_COINCIDENCIAS) and err not in (NO_CONSULTADA, ESPERA_CAPTCHA)
+    return bool(err) and not err.startswith(SIN_COINCIDENCIAS) and err not in NO_CONSULTADAS
 
 
 def registra_estado(informe, consulta):
     ts = time.time()
     filas = [(h, ts, consulta, i.get("brutos", i.get("encontrados", 0)), i.get("error") or "") for h, i in informe.items()
-             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") not in (NO_CONSULTADA, ESPERA_CAPTCHA)]   # no cuenta como consulta suya
+             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") not in NO_CONSULTADAS]   # no cuenta como consulta suya
     with bd.conecta() as c:
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 

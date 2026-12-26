@@ -66,7 +66,7 @@ class RevisarDesdeTelegram(unittest.TestCase):
         dicho = []
         segs = [{"id": 1, "nombre": "Uno", "activo": 1}, {"id": 2, "nombre": "Dos", "activo": 1}]
         with mock.patch.object(telegram_bot.seguimiento, "lista", lambda: segs), mock.patch.object(telegram_bot, "responde", dicho.append), \
-                mock.patch.object(telegram_bot.seguimiento, "revisa", lambda sid: {"ocupado": True} if sid == 2 else {"resultados": 0}):
+                mock.patch.object(telegram_bot.seguimiento, "revisa", lambda sid, **k: {"ocupado": True} if sid == 2 else {"resultados": 0}):
             telegram_bot.revisar()
         self.assertIn("Dos", dicho[-1])
         self.assertNotIn("Uno", dicho[-1])

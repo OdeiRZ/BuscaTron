@@ -1034,5 +1034,85 @@ class DuodecimaRevision(RevisionIndependiente):
             self.assertEqual(motor._parece_juego_web({"titulo": "Vantage", "url": url, "tienda": tienda}), sale, tienda)
 
 
+class RevisionCompleta26(RevisionIndependiente):
+    """v0.25.57: revisión del código completo del 26/12."""
+
+    def test_el_turno_cuenta_al_hacer_la_peticion(self):
+        from buscatron import ritmo
+        tiendas.guarda([{"host": "t.es", "activa": True}])
+        ritmo._bloqueadas[:] = [None, frozenset()]
+        reloj, dormido = [1000.0], []
+        with mock.patch.object(ritmo.time, "monotonic", lambda: reloj[0]), \
+             mock.patch.object(ritmo.time, "sleep", lambda t: (dormido.append(t), reloj.__setitem__(0, reloj[0] + t))):
+            ritmo._hecho.pop("t.es", None)
+            ritmo.justo_antes("https://t.es/a")
+            reloj[0] += 2                                             # otra página de la misma tienda, 2 s después (cola de Chrome)
+            ritmo.justo_antes("https://t.es/b")
+        self.assertEqual(dormido, [ritmo.INTERVALO - 2])
+
+    def test_ninguna_peticion_a_una_tienda_solo_enlace_ni_por_redireccion(self):
+        from buscatron import ritmo, fetch
+        tiendas.guarda([{"host": "www.milanuncios.com", "activa": True, "manual": True}, {"host": "a.es", "activa": True}])
+        ritmo._bloqueadas[:] = [None, frozenset()]
+        with self.assertRaises(ritmo.Prohibida):
+            ritmo.espera("https://www.milanuncios.com/x")
+        with self.assertRaises(ritmo.Prohibida):
+            ritmo.espera("https://bixoto.com/x")                     # de las que nunca se consultan
+        h = fetch._Redirige()
+        with mock.patch.object(ritmo, "espera") as esp, mock.patch.object(ritmo, "justo_antes"), \
+             mock.patch.object(fetch.urllib.request.HTTPRedirectHandler, "redirect_request", return_value=None):
+            h.redirect_request(None, None, 301, "", {}, "https://a.es/ficha")
+        esp.assert_called_once_with("https://a.es/ficha")
+
+    def test_un_5xx_no_borra_los_rechazos(self):
+        motor._rechazos.clear()
+        motor._rechazos["t.es"] = 1
+        with mock.patch.object(motor, "_tienda_consulta", lambda *a: ("t.es", [], "su web no responde bien (error 503)")):
+            motor._tienda_viva({"host": "t.es"}, "x", None, 1, False)
+        self.assertEqual(motor._rechazos.get("t.es"), 1)
+        with mock.patch.object(motor, "_tienda_consulta", lambda *a: ("t.es", [], motor.SIN_COINCIDENCIAS)):
+            motor._tienda_viva({"host": "t.es"}, "x", None, 1, False)
+        self.assertNotIn("t.es", motor._rechazos)
+
+    def test_la_cola_de_chrome_no_es_la_tienda(self):
+        with mock.patch.object(motor, "_tienda_viva", side_effect=TimeoutError("el navegador tenía demasiadas páginas pendientes")):
+            h, items, err = motor._tienda_base({"host": "t.es"}, "x")
+        self.assertEqual(err, motor.COLA_NAVEGADOR)
+        self.assertFalse(motor.es_caida(err))
+
+    def test_un_desconocido_no_queda_como_tu_chat(self):
+        from buscatron import telegram_bot
+        ajustes.guarda({"telegram_token": "k", "telegram_chat": "111"})
+        respuestas = iter([{"result": [{"update_id": 1, "message": {"chat": {"id": 999}, "text": "hola"}}]}])
+
+        def api(token, metodo, datos=None, timeout=20):
+            if metodo == "getUpdates":
+                try:
+                    return next(respuestas)
+                except StopIteration:
+                    raise KeyboardInterrupt
+            return {}
+        telegram_bot.ultimo_chat = None
+        with mock.patch.object(telegram_bot, "_api", api), mock.patch.object(telegram_bot.threading, "Thread") as hilo:
+            with self.assertRaises(KeyboardInterrupt):
+                telegram_bot._bucle()
+        self.assertIsNone(telegram_bot.ultimo_chat)
+        hilo.assert_not_called()
+
+    def test_revisar_desde_telegram_respeta_los_captchas(self):
+        from buscatron import telegram_bot
+        vistas = []
+        with mock.patch.object(telegram_bot.seguimiento, "lista", lambda: [{"id": 1, "nombre": "Uno", "activo": 1}]), \
+             mock.patch.object(telegram_bot, "responde"), \
+             mock.patch.object(telegram_bot.seguimiento, "revisa", lambda sid, **k: vistas.append(k) or {}):
+            telegram_bot.revisar()
+        self.assertEqual(vistas, [{"automatica": True}])
+
+    def test_el_puerto_del_correo_mal_es_de_ajustes(self):
+        from buscatron import notifica
+        with self.assertRaises(notifica.FaltaAjuste):
+            notifica.correo("a", "b", {"smtp_servidor": "s", "correo_destino": "d", "smtp_usuario": "", "smtp_clave": "", "smtp_puerto": "abc"})
+
+
 if __name__ == "__main__":
     unittest.main()

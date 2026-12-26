@@ -84,7 +84,7 @@ class FetchRespetaElRitmo(unittest.TestCase):
 
             def __exit__(self, *a):
                 return False
-        with mock.patch.object(ritmo, "espera") as esp, mock.patch("urllib.request.urlopen", lambda *a, **k: R()):
+        with mock.patch.object(ritmo, "espera") as esp, mock.patch.object(ritmo, "justo_antes"), mock.patch.object(fetch, "_abre", lambda *a, **k: R()):
             self.assertEqual(fetch.get("https://t.es/a"), (200, "ok"))
         esp.assert_called_once_with("https://t.es/a")
 

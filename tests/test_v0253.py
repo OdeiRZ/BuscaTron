@@ -21,7 +21,7 @@ class Arreglos(unittest.TestCase):
 
     def test_ninguna_peticion_a_una_bloqueada_por_ninguna_via(self):
         tiendas.guarda([{"host": "www.dm.es", "activa": True, "manual": False, "bloqueo": {"desde": 1}}])     # aun con las marcas mal
-        with mock.patch.object(fetch.urllib.request, "urlopen", side_effect=AssertionError("petición")), \
+        with mock.patch.object(fetch, "_abre", side_effect=AssertionError("petición")), \
                 mock.patch.object(navegador, "_Hilo", side_effect=AssertionError("petición")):
             for via in (fetch.get, navegador.get):
                 for u in ("https://www.dm.es/x", "https://dm.es/"):

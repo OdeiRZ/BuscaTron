@@ -74,7 +74,7 @@ class Arreglos(unittest.TestCase):
             motor.buscar("x")                                       # y tu búsqueda también
         self.assertEqual(llamadas, ["a.es", "a.es", "a.es"])
         motor.ajustes.guarda({"captchas": {"a.es": 1}})
-        with mock.patch.object(motor, "_tienda_consulta", lambda t, *a: ("a.es", [], None)),                 mock.patch.object(motor.navegador, "disponible", lambda: False):
+        with mock.patch.object(motor, "_tienda_consulta", lambda t, *a: ("a.es", [], motor.SIN_COINCIDENCIAS)),                 mock.patch.object(motor.navegador, "disponible", lambda: False):
             motor._tienda_viva({"host": "a.es"}, "x", None, 1, False)     # responde bien: se olvida el captcha
         self.assertEqual(motor._captchas(), {})
 

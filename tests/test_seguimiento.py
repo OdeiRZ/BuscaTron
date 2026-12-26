@@ -119,7 +119,7 @@ class Avisos(Base):
 
     def test_quitar_solo_afecta_al_aviso_elegido(self):
         self.sid = seguimiento.guarda({"consulta": "marvel", "objetivo": "40"})
-        with mock.patch("buscatron.motor.buscar", lambda *a, **k: ([item(30, url="https://t.es/a"), item(31, url="https://t.es/b")], {"t.es": {"encontrados": 2, "error": None}})):
+        with mock.patch("buscatron.motor.buscar", lambda *a, **k: ([item(30, url="https://t.es/a"), dict(item(31, url="https://t.es/b"), titulo="Marvel Champions: Saga 2")], {"t.es": {"encontrados": 2, "error": None}})):
             seguimiento.revisa(self.sid)
         a, b = seguimiento.avisos()
         seguimiento.borra_aviso(a["id"])
@@ -128,7 +128,7 @@ class Avisos(Base):
     def test_un_aviso_de_un_precio_importado_dice_que_no_es_en_directo(self):
         self.sid = seguimiento.guarda({"consulta": "marvel", "objetivo": "40", "canales": "telegram"})
         directo = item(30, url="https://t.es/directo")
-        importado = {**item(31, url="https://f.es/importado"), "importado": time.time() - 5 * 3600}
+        importado = {**item(31, url="https://f.es/importado"), "tienda": "f.es", "importado": time.time() - 5 * 3600}
         r = self.revisa_con([directo, importado], {"t.es": {"encontrados": 2, "error": None}})
         motivos = {x["url"]: x["motivo"] for x in r["avisos"]}
         self.assertNotIn("pegado", motivos["https://t.es/directo"])

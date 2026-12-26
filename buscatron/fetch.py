@@ -10,9 +10,28 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
 
+class _Redirige(urllib.request.HTTPRedirectHandler):
+    """Una redirección es otra petición: también espera su turno, y nunca va a una tienda que no se consulta."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        ritmo.espera(newurl)
+        ritmo.justo_antes(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_ABRIDOR = urllib.request.build_opener(_Redirige)
+
+
+def _abre(req, timeout):
+    """Abre la petición con el abridor que respeta el ritmo en las redirecciones (las pruebas lo sustituyen aquí)."""
+    return _ABRIDOR.open(req, timeout=timeout)
+
+
 def get(url, timeout=25):
-    """Devuelve (estado, texto). Lanza URLError si la red falla. Respeta el ritmo máximo de cada web (ritmo.py)."""
+    """Devuelve (estado, texto). Lanza URLError si la red falla. Respeta el ritmo máximo de cada web (ritmo.py), también en
+    las redirecciones."""
     ritmo.espera(url)
+    ritmo.justo_antes(url)
     req = urllib.request.Request(url, headers={
         "User-Agent": UA,
         "Accept": "text/html,application/xhtml+xml",
@@ -20,7 +39,7 @@ def get(url, timeout=25):
         "Accept-Encoding": "gzip",
     })
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _abre(req, timeout=timeout) as r:
             data = r.read()
             if r.headers.get("Content-Encoding") == "gzip":
                 data = gzip.decompress(data)

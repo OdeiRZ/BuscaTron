@@ -93,7 +93,8 @@ def carga():
     else:
         lista = [{"host": h, "activa": True, "plantilla": None} for h in INICIALES]
     from . import ajustes
-    if not ajustes.carga()["segunda_mano_sembrada"]:    # se añaden una sola vez; si el usuario las quita, no vuelven
+    aj = ajustes.carga()                                 # una vez (antes se leía tres veces en cada carga)
+    if not aj["segunda_mano_sembrada"]:    # se añaden una sola vez; si el usuario las quita, no vuelven
         existentes = {t["host"] for t in lista}
         for host, d in SEGUNDA_MANO.items():
             if host not in existentes:
@@ -101,13 +102,13 @@ def carga():
                               "tipo": "segunda_mano", **({"manual": True} if d.get("manual") else {})})
         guarda(lista)
         ajustes.guarda({"segunda_mano_sembrada": True})
-    if not ajustes.carga()["amazon_automatico"]:     # antes iba como «solo enlace»; con un Chrome real sí responde
+    if not aj["amazon_automatico"]:     # antes iba como «solo enlace»; con un Chrome real sí responde
         for t in lista:
             if t["host"] == "www.amazon.es":
                 t["manual"], t["plantilla"], t["js"] = False, CONOCIDAS["www.amazon.es"], True
         guarda(lista)
         ajustes.guarda({"amazon_automatico": True})
-    if not ajustes.carga()["amazon_juguetes"]:       # una vez: Amazon solo en Juguetes y juegos, si tenía la dirección de siempre
+    if not aj["amazon_juguetes"]:       # una vez: Amazon solo en Juguetes y juegos, si tenía la dirección de siempre
         for t in lista:
             if t["host"] == "www.amazon.es" and t.get("plantilla") == AMAZON_ANTES:
                 t["plantilla"] = CONOCIDAS["www.amazon.es"]

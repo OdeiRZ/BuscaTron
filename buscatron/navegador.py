@@ -90,6 +90,7 @@ class _Hilo(threading.Thread):
                         continue            # quien la pidió ya se cansó de esperar: abrirla ahora sería una petición fuera de ritmo
                     empieza.set()
                     try:
+                        ritmo.justo_antes(url)      # el turno, al abrirla de verdad (no al entrar en la cola)
                         resp = pag.goto(url, wait_until="domcontentloaded", timeout=45000)
                         try:
                             pag.wait_for_load_state("networkidle", timeout=12000)

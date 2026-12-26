@@ -126,13 +126,14 @@ def correo(asunto, texto, a=None):
     m = EmailMessage()
     m["Subject"], m["From"], m["To"] = asunto, a["smtp_usuario"] or a["correo_destino"], a["correo_destino"]
     m.set_content(texto)
-    puerto = int(a["smtp_puerto"])
-    if puerto == 465:
-        s = smtplib.SMTP_SSL(a["smtp_servidor"], puerto, timeout=25)
-    else:
-        s = smtplib.SMTP(a["smtp_servidor"], puerto, timeout=25)
-        s.starttls()
-    with s:
+    try:
+        puerto = int(a["smtp_puerto"] or 587)
+    except (TypeError, ValueError):
+        raise FaltaAjuste("el puerto del correo no es un número: revísalo en Ajustes") from None
+    s = smtplib.SMTP_SSL(a["smtp_servidor"], puerto, timeout=25) if puerto == 465 else smtplib.SMTP(a["smtp_servidor"], puerto, timeout=25)
+    with s:                           # se cierra pase lo que pase (también si el servidor no admite STARTTLS)
+        if puerto != 465:
+            s.starttls()
         if a["smtp_usuario"]:
             s.login(a["smtp_usuario"], a["smtp_clave"])
         s.send_message(m)

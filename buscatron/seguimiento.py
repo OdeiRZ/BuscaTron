@@ -1,4 +1,5 @@
 """Lista de seguimiento: búsquedas vigiladas y reglas de aviso."""
+import concurrent.futures
 import json
 import re
 import statistics
@@ -183,7 +184,7 @@ def limpia_avisos(seg_id, res, informe):
     que han respondido en esta revisión: un fallo de red no borra nada. Los que siguen se ponen al día en _registra_avisos,
     después de leer las fichas y con las mismas reglas con las que se crean."""
     vivas = {x["url"] for x in res}
-    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or {motor.NO_CONSULTADA, motor.ESPERA_CAPTCHA} & {i.get("error"), i.get("error_tienda")}}
+    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or set(motor.NO_CONSULTADAS) & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}
@@ -255,8 +256,8 @@ def _apunta_aviso(c, seg_id, x, ts):
     revisiones y lo pegado a mano, para que las dos decidan igual."""
     # El mismo producto de la misma tienda puede llegar por dos direcciones (su ficha, cuando la búsqueda salta a ella, o
     # el enlace del listado): también cuenta como ya avisado si coinciden tienda y nombre.
-    ult = c.execute("SELECT precio, avisado, ts FROM avisos WHERE seg_id=? AND (url=? OR (tienda=? AND titulo=? AND ts<?)) AND NOT (pendiente=1 AND oculto=0) ORDER BY ts DESC LIMIT 1",
-                    (seg_id, x["url"], x.get("tienda"), x.get("titulo"), ts)).fetchone()      # los no enviados no cuentan: se reintentan
+    ult = c.execute("SELECT precio, avisado, ts FROM avisos WHERE seg_id=? AND (url=? OR (tienda=? AND titulo=?)) AND NOT (pendiente=1 AND oculto=0) ORDER BY ts DESC LIMIT 1",
+                    (seg_id, x["url"], x.get("tienda"), x.get("titulo"))).fetchone()      # los no enviados no cuentan: se reintentan
     # se compara con el precio al que SE AVISÓ (el aviso dice el de ahora, pero lo avisado es lo que cuenta)
     ref = (ult["avisado"] if ult["avisado"] is not None else ult["precio"]) if ult else None
     if ult and x["precio"] >= ref - 0.005 and ts - ult["ts"] < REAVISO_DIAS * 86400:
@@ -479,16 +480,19 @@ def _revisa(seg_id, enviar, automatica=False):
             if len(por_tienda.setdefault(x.get("tienda"), [])) < FICHAS_POR_AVISO:
                 por_tienda[x.get("tienda")].append(x)
         progreso.fase(progreso.actual(), "Comprobando las fichas antes de avisar")
-        for x in [x for xs in por_tienda.values() for x in xs]:
-            f = motor.ficha(x, lista)
-            if f["agotado"] is not None:
-                x.pop("stock_desconocido", None)          # la ficha ya dice si queda
-            if f["agotado"]:
-                x["agotado"] = True
-            if f["preventa"]:
-                x["preventa"] = True
-            if modo != "todos" and f["idioma"]:
-                x["idioma"], x["idioma_seguro"], x["idioma_verificado"] = f["idioma"], True, True
+        def lee(xs):                      # las de una tienda, de una en una (a su ritmo); las tiendas, a la vez
+            for x in xs:
+                f = motor.ficha(x, lista)
+                if f["agotado"] is not None:
+                    x.pop("stock_desconocido", None)          # la ficha ya dice si queda
+                if f["agotado"]:
+                    x["agotado"] = True
+                if f["preventa"]:
+                    x["preventa"] = True
+                if modo != "todos" and f["idioma"]:
+                    x["idioma"], x["idioma_seguro"], x["idioma_verificado"] = f["idioma"], True, True
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            list(ex.map(lee, por_tienda.values()))
         with bd.conecta() as c:
             nuevos = _registra_avisos(c, seg, opc, modo, res, ts)
             caidas = tiendas_caidas(informe)
