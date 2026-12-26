@@ -89,11 +89,16 @@ class EnlacesDeAmazon(unittest.TestCase):
         self.assertEqual(referencia.asin_de_enlace("b091q2ggmr"), "B091Q2GGMR")
         self.assertIsNone(referencia.asin_de_enlace("hola"))
 
-    def test_enlace_corto_se_sigue(self):
-        r = mock.MagicMock()
-        r.__enter__.return_value.geturl.return_value = "https://www.amazon.es/dp/B091Q2GGMR?ref=cm_sw"
-        with mock.patch.object(referencia.urllib.request, "urlopen", return_value=r):
+    def test_enlace_corto_se_lee_sin_pedir_la_ficha(self):
+        # v0.25.58: solo se pide el acortador; su redirección dice el ASIN (antes se seguía hasta la ficha de Amazon)
+        import io
+        import urllib.error
+        redir = urllib.error.HTTPError("https://amzn.eu/d/0iymY6Je", 301, "Moved", {"Location": "https://www.amazon.es/dp/B091Q2GGMR?ref=cm_sw"},
+                                       io.BytesIO(b""))
+        with mock.patch.object(referencia._SIN_SEGUIR, "open", side_effect=redir) as abre, \
+             mock.patch.object(referencia.ritmo, "espera"), mock.patch.object(referencia.ritmo, "justo_antes"):
             self.assertEqual(referencia.asin_de_enlace("https://amzn.eu/d/0iymY6Je"), "B091Q2GGMR")
+        self.assertEqual(abre.call_count, 1)
 
     def test_enlace_que_no_es_de_amazon(self):
         with self.assertRaises(ValueError):

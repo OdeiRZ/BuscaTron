@@ -3,6 +3,18 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.58] - 2026-12-26
+
+### Corregido (segunda revisión del código completo)
+- Chrome no navega nunca a una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…), tampoco por una redirección o una recarga de su pantalla de carga; y tras leer cada página vuelve a una pestaña en blanco (la tienda se quedaba abierta horas, con su JavaScript pidiendo cosas).
+- Si Chrome se cierra o no arranca, las tiendas que esperaban en su cola se enteran al momento (antes esperaban hasta 15 min cada una).
+- Leer una ficha ya no cierra la ventana de Chrome en la que estás resolviendo un captcha.
+- El reintento con ventana tras un captcha va directo a Chrome (antes repetía la lectura directa a una tienda que acababa de pedir captcha) y nunca se hace en una revisión automática (abría una ventana sin pedirla).
+- El repaso de Amazon cuenta sus rechazos (403, 429) y no se lanza tras un rechazo de esa misma consulta.
+- Un enlace corto de Amazon (amzn.eu) se lee sin seguirlo: su redirección dice el producto y no se pide la ficha a Amazon fuera de ritmo.
+- Una tienda que te bloqueó no se puede quitar de la lista (con ella se iba su bloqueo y la búsqueda abierta podía volver a pedirle). «Detectar envío» respeta la espera de una tienda que no responde.
+- «Detectar chat» no adivina si han escrito al bot varios chats (así no puede guardar el de otra persona).
+
 ## [0.25.57] - 2026-12-26
 
 ### Corregido (revisión del código completo)

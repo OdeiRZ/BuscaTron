@@ -229,7 +229,7 @@ def _tienda(t, consulta, nav=None, paginas=1):
     """La tienda y, si tiene búsqueda de repaso (cfg.REPASO: Amazon en todas sus secciones), lo que esta añada."""
     h, items, err = _tienda_base(t, consulta, nav, paginas)
     repaso = cfg.REPASO.get(h)
-    if repaso and not es_caida(err):
+    if repaso and not es_caida(err) and not getattr(_hilo_rechazo, "hubo", False):    # ni tras un rechazo de esta consulta
         vistas = {x["url"] for x in items}
         nuevos = [x for x in _repaso(t, repaso, consulta, nav) if x["url"] not in vistas]
         if nuevos:
@@ -249,6 +249,8 @@ def _repaso(t, plantilla, consulta, nav):
             st, html = fetch.get(url)
     except Exception:                               # el repaso nunca estropea lo ya encontrado
         return []
+    if st in (401, 403, 429):              # también aquí: el rechazo cuenta, como en el listado
+        registra_rechazo(t["host"], f"rechazó la búsqueda de repaso (error {st})")
     if st != 200:
         return []
     return [x for x in extract.analiza(html, url, consulta)[0] if JUEGO.search(extract.normaliza(x["titulo"]))]
@@ -269,7 +271,7 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     except ritmo.SinLista:
         return h, [], NO_CONSULTADA
     except Exception as e:
-        if "navegador tenía demasiadas páginas" in str(e) or "has been closed" in str(e):
+        if any(k in str(e) for k in ("navegador tenía demasiadas páginas", "navegador se ha cerrado", "has been closed")):
             return h, [], COLA_NAVEGADOR          # el Chrome de BuscaTron (su cola o un cierre), no la tienda
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
             marca_caida(h)
@@ -410,7 +412,7 @@ def verifica_idioma(x, lista=None):
         return None                                       # «solo enlace», caída o bloqueada: su ficha no se consulta
     try:
         if t.get("js") and navegador.disponible() and ajustes.carga()["usar_navegador"]:
-            st, html = navegador.get(x["url"], visible=False)
+            st, html = navegador.get(x["url"], visible=None)
         else:
             st, html = fetch.get(x["url"], timeout=20)
     except Exception:
@@ -453,7 +455,7 @@ def ficha(x, lista=None):
                 "preventa": None if f["preventa"] is None else bool(f["preventa"])}
     try:
         if t.get("js") and navegador.disponible() and ajustes.carga()["usar_navegador"]:
-            st, html = navegador.get(x["url"], visible=False)
+            st, html = navegador.get(x["url"], visible=None)
         else:
             st, html = fetch.get(x["url"], timeout=20)
     except Exception:
@@ -1102,12 +1104,14 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     with cf.ThreadPoolExecutor(12) as ex:
         resultados = list(ex.map(una, activas))
     progreso.fase(prog, "Revisando lo encontrado")
-    if nav and aj["navegador_visible"]:
+    if nav and aj["navegador_visible"] and not automatica:
         # Solo las tiendas que piden comprobar que eres humano se reintentan con ventana, de una en una,
-        # para que el usuario pueda resolverlo; el resto se consulta sin que salga nada en pantalla.
+        # para que el usuario pueda resolverlo; el resto se consulta sin que salga nada en pantalla. Directamente en Chrome
+        # (repetir antes la lectura directa es insistir a una tienda que acaba de pedir captcha), y nunca en una revisión
+        # automática: nadie está delante para resolverlo y se abriría una ventana sin pedirla.
         for i, (host, items, err) in enumerate(resultados):
             if err == DESAFIO:
-                r = _tienda(por_host[host], consulta, {"visible": True}, pags(por_host[host]))
+                r = _tienda({**por_host[host], "js": True}, consulta, {"visible": True}, pags(por_host[host]))
                 # La ventana ya se abrió y nadie resolvió la comprobación a tiempo: decir eso, no «activa la ventana».
                 resultados[i] = (r[0], r[1], DESAFIO_SIN_RESOLVER if r[2] == DESAFIO else r[2])
     progreso.fase(prog, "Mirando el idioma en las fichas")

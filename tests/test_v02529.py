@@ -1,6 +1,7 @@
 """v0.25.29: un aviso cuya oferta sube de precio dice el precio de ahora (o se quita si ya no cumple)."""
 import os
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -1112,6 +1113,125 @@ class RevisionCompleta26(RevisionIndependiente):
         from buscatron import notifica
         with self.assertRaises(notifica.FaltaAjuste):
             notifica.correo("a", "b", {"smtp_servidor": "s", "correo_destino": "d", "smtp_usuario": "", "smtp_clave": "", "smtp_puerto": "abc"})
+
+
+class SegundaRevisionCompleta26(RevisionIndependiente):
+    """v0.25.58: segunda revisión del código completo del 26/12."""
+
+    def _chrome(self, goto=None):
+        """Un Chrome de mentira: apunta las navegaciones y guarda su filtro de rutas."""
+        from buscatron import navegador
+        import queue as _q
+        visitas, filtro = [], []
+
+        class Pag:
+            def goto(self, url, **k):
+                visitas.append(url)
+                if goto:
+                    goto(url)
+                return mock.Mock(status=200)
+            def wait_for_load_state(self, *a, **k): pass
+            def wait_for_timeout(self, ms): pass
+            def content(self): return "<html>bien</html>" * 400
+            def close(self): pass
+
+        class Ctx:
+            pages = []
+            def route(self, patron, f): filtro.append(f)
+            def new_page(self): return Pag()
+            def close(self): pass
+        pw = mock.MagicMock()
+        pw.__enter__.return_value.chromium.launch_persistent_context.return_value = Ctx()
+        return navegador, _q, visitas, filtro, pw
+
+    def test_chrome_no_navega_a_una_tienda_que_no_se_consulta_y_no_se_queda_en_ella(self):
+        from buscatron import ritmo
+        navegador, _q, visitas, filtro, pw = self._chrome()
+        tiendas.guarda([{"host": "dungeonmarvels.com", "bloqueo": {"desde": 1}, "activa": False}])
+        ritmo._bloqueadas[:] = [None, frozenset()]
+        with mock.patch("playwright.sync_api.sync_playwright", lambda: pw), mock.patch.object(ritmo, "justo_antes"):
+            h = navegador._Hilo(False)
+            h.start()
+            h.listo.wait(5)
+            sal, emp = _q.Queue(), threading.Event()
+            h.cola.put(("https://a.es/", sal, 0, emp))
+            sal.get(timeout=5)
+            h.cola.put((None, None, 0, None))
+            h.join(5)
+        self.assertEqual(visitas, ["https://a.es/", "about:blank"])    # tras leerla, la pestaña vuelve a «about:blank»
+        ruta = mock.Mock()
+        ruta.request.is_navigation_request.return_value, ruta.request.url = True, "https://www.dungeonmarvels.com/redirigida"
+        filtro[0](ruta)
+        ruta.abort.assert_called_once()                              # una redirección a una tienda que te bloqueó: no
+        ruta = mock.Mock()
+        ruta.request.is_navigation_request.return_value, ruta.request.url = True, "https://a.es/otra"
+        filtro[0](ruta)
+        ruta.continue_.assert_called_once()
+
+    def test_si_chrome_muere_la_cola_se_entera(self):
+        from buscatron import navegador
+        import queue as _q
+        h = navegador._Hilo(False)
+        sal, emp = _q.Queue(), threading.Event()
+        h.cola.put(("https://a.es/", sal, 0, emp))
+        with mock.patch("playwright.sync_api.sync_playwright", side_effect=RuntimeError("no arranca")):
+            h.run()
+        self.assertTrue(emp.is_set())
+        self.assertIsInstance(sal.get_nowait(), RuntimeError)
+
+    def test_una_ficha_usa_el_chrome_que_haya(self):
+        from buscatron import navegador
+        vivo = mock.Mock(visible=True, error=None)
+        vivo.is_alive.return_value = True
+        vivo.listo.wait.return_value = True
+        puesto = []
+        vivo.cola.put.side_effect = lambda item: (puesto.append(item), item[3].set(), item[1].put((200, "<html>ok</html>" * 400)))
+        with mock.patch.object(navegador, "_hilo", vivo), mock.patch.object(navegador.ritmo, "espera"):
+            navegador.get("https://a.es/f", visible=None)
+        self.assertEqual(len(puesto), 1)                             # no se cerró la ventana visible para abrir una invisible
+
+    def test_el_captcha_no_se_reintenta_en_una_revision_automatica_ni_repite_la_lectura_directa(self):
+        tiendas.guarda([{"host": "a.es", "activa": True, "plantilla": "https://a.es/?q={q}", "tipo": "tienda"}])
+        ajustes.guarda({"navegador_visible": True, "usar_navegador": True, "captchas": {}})
+        vistas = []
+
+        def tienda(t, consulta, nav=None, paginas=1):
+            vistas.append((dict(nav or {}), t.get("js")))
+            return t["host"], [], motor.DESAFIO
+        with mock.patch.object(motor, "_tienda", tienda), mock.patch.object(motor.navegador, "disponible", lambda: True):
+            motor.buscar("x", seg_id=1, automatica=True)
+            self.assertEqual(len(vistas), 1)                          # automática: sin ventana
+            motor.buscar("x")                                         # tu búsqueda: la ventana, directa a Chrome
+        self.assertEqual(vistas[-1], ({"visible": True}, True))
+
+    def test_el_repaso_cuenta_los_rechazos_y_no_va_tras_uno(self):
+        motor._rechazos.clear()
+        motor._caidas.clear()
+        with mock.patch.object(motor.fetch, "get", return_value=(429, "")), mock.patch.object(motor.time, "sleep"):
+            motor._repaso({"host": "www.amazon.es"}, "https://www.amazon.es/s?k={q}", "x", None)
+        self.assertGreater(motor.caida_hasta("www.amazon.es"), time.time())
+        motor._caidas.clear()
+        motor._rechazos.clear()
+
+    def test_una_tienda_que_te_bloqueo_no_se_quita_de_la_lista(self):
+        from buscatron import web
+        tiendas.guarda([{"host": "dungeonmarvels.com", "bloqueo": {"desde": 1}, "activa": False}])
+        with self.assertRaises(ValueError):
+            web.Handler._cambia_tiendas(web.Handler.__new__(web.Handler), {"borrar": "dungeonmarvels.com"})
+        self.assertTrue(any(t["host"] == "dungeonmarvels.com" for t in tiendas.carga()))
+
+    def test_detectar_chat_no_adivina_entre_varios(self):
+        from buscatron import notifica, telegram_bot
+        telegram_bot.ultimo_chat = "999"
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.chats_sin_configurar.update({"111": time.time(), "999": time.time()})
+        with self.assertRaises(ValueError):
+            notifica.detectar_chat({"telegram_token": "k"})
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.chats_sin_configurar["111"] = time.time()
+        telegram_bot.ultimo_chat = "111"
+        self.assertEqual(notifica.detectar_chat({"telegram_token": "k"}), "111")
+        telegram_bot.ultimo_chat = None
 
 
 if __name__ == "__main__":

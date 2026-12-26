@@ -82,6 +82,7 @@ class PestanaColgada(unittest.TestCase):
         paginas = []
         class Ctx:
             pages = []
+            def route(self, *a): pass
             def new_page(self):
                 paginas.append(Pag(len(paginas))); return paginas[-1]
             def close(self): pass

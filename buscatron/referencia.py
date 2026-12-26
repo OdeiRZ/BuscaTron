@@ -5,10 +5,11 @@ Hay fichas de Amazon cuyo título no dice qué es («Fantasy MC16ES Flight Games
 Galaxia): para esas se sugieren parecidas y se puede vincular a mano pegando su enlace (se recuerda)."""
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import bd, extract, historico, motor, seguimiento
+from . import bd, extract, historico, motor, ritmo, seguimiento
 
 AMAZON = "www.amazon.es"
 COBERTURA = 0.75        # parte de las palabras del producto que tiene que tener el título de Amazon
@@ -24,6 +25,14 @@ def url_amazon(a):
     return f"https://www.amazon.es/dp/{a}"
 
 
+class _NoSigas(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None                      # la redirección se queda en error: su «Location» dice adónde iba
+
+
+_SIN_SEGUIR = urllib.request.build_opener(_NoSigas)
+
+
 def asin_de_enlace(enlace):
     """El ASIN de un enlace de Amazon (también los cortos amzn.eu/d/… o amzn.to/…, que se siguen) o de un ASIN suelto."""
     enlace = (enlace or "").strip()
@@ -33,12 +42,17 @@ def asin_de_enlace(enlace):
     if a:
         return a
     if re.match(r"(https?://)?(amzn\.(eu|to)|a\.co)/", enlace):
-        req = urllib.request.Request(enlace if enlace.startswith("http") else "https://" + enlace, headers={
+        url = enlace if enlace.startswith("http") else "https://" + enlace
+        req = urllib.request.Request(url, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36"})
-        try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+        try:                     # solo el acortador: su redirección dice el ASIN y no se pide la ficha a Amazon
+            ritmo.espera(url)
+            ritmo.justo_antes(url)
+            with _SIN_SEGUIR.open(req, timeout=20) as r:
                 return asin(r.geturl())
-        except OSError:
+        except urllib.error.HTTPError as e:
+            return asin(e.headers.get("Location") or "") if e.code in (301, 302, 303, 307, 308) else None
+        except (OSError, ValueError):
             return None
     return None
 

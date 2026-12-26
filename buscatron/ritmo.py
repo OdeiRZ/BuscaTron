@@ -66,6 +66,13 @@ def espera(url):
     return pausa
 
 
+def comprueba_url(url):
+    """Lanza Prohibida si la dirección es de una tienda que no se consulta (sin esperar turno)."""
+    h = host(url)
+    if h and h not in ("127.0.0.1", "localhost"):
+        _comprueba(h)
+
+
 def justo_antes(url):
     """Justo antes de hacer la petición: si la anterior a esa web fue hace menos de INTERVALO, espera lo que falte. El turno
     de espera() se reserva al pedir la página, pero en Chrome (uno solo, por orden) dos páginas de la misma tienda que

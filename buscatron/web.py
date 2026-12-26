@@ -525,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("tienda no encontrada")
             if t.get("manual") or t.get("bloqueo") or cfg.nunca(t["host"]):     # «solo enlace»: BuscaTron no le pide nada
                 raise ValueError("es una tienda que miras tú («solo enlace»): introduce su envío a mano")
+            if motor.caida_hasta(t["host"]) > time.time():                     # espera tras no responder o rechazar
+                raise ValueError("está en espera tras no responder o rechazar consultas: introduce su envío a mano o vuelve luego")
             st, h = fetch.get("https://" + c["host"] + "/")
             if st != 200:
                 raise ValueError(f"la portada no responde (HTTP {st}); introduce el envío a mano")
@@ -590,6 +592,10 @@ class Handler(BaseHTTPRequestHandler):
                 if campo in c:
                     t[campo] = _num(c[campo]) if str(c[campo]).strip() else None
         if c.get("borrar"):
+            t = next((t for t in lista if t["host"] == c["borrar"]), None)
+            if t and t.get("bloqueo"):        # con ella se iría su bloqueo: la búsqueda abierta podría volver a pedirle
+                raise ValueError("te ha bloqueado: se queda en la lista para que BuscaTron siga sin pedirle nada (tampoco desde "
+                                 "la búsqueda abierta). Si ya te ha desbloqueado, reactívala con su chip")
             lista = [t for t in lista if t["host"] != c["borrar"]]
         if "activas" in c:
             for t in lista:

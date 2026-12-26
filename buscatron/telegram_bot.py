@@ -13,6 +13,7 @@ import urllib.request
 from . import ajustes, motor, notifica, seguimiento, servicio
 
 ultimo_chat = None          # último chat que escribió al bot (lo usa «Detectar chat» en Ajustes)
+chats_sin_configurar = {}   # chat → cuándo escribió, mientras no hay chat en Ajustes (si hay más de uno, no se adivina)
 _ocupado = threading.Lock()
 AYUDA = ("BuscaTron te responde aquí:\n"
          "/buscar civil war — busca en tus tiendas y te manda los 5 productos más baratos\n"
@@ -135,6 +136,7 @@ def _bucle():
             chat, tuyo = str(m["chat"]["id"]), str(a.get("telegram_chat") or "")
             if not tuyo:                                  # aún sin chat: es el que «Detectar chat» guardará (no obedece a nadie)
                 ultimo_chat = chat
+                chats_sin_configurar[chat] = time.time()
                 continue
             if chat != tuyo:
                 continue                                  # solo obedece a tu chat (y un desconocido nunca pasa por «Detectar chat»)
