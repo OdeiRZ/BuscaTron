@@ -73,6 +73,16 @@ def comprueba_url(url):
         _comprueba(h)
 
 
+def falta(url):
+    """Segundos que faltan para que esa web tenga turno (0: ya)."""
+    h = host(url)
+    if not h or h in ("127.0.0.1", "localhost"):
+        return 0
+    with _cerrojo:
+        ahora = time.monotonic()
+        return max(0.0, _hecho.get(h, ahora - INTERVALO) + INTERVALO - ahora)
+
+
 def justo_antes(url):
     """Justo antes de hacer la petición: si la anterior a esa web fue hace menos de INTERVALO, espera lo que falte. El turno
     de espera() se reserva al pedir la página, pero en Chrome (uno solo, por orden) dos páginas de la misma tienda que

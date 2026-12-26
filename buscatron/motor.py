@@ -237,6 +237,7 @@ def solo_juego(tienda, titulo, consulta):
 
 def _tienda(t, consulta, nav=None, paginas=1):
     """La tienda y, si tiene búsqueda de repaso (cfg.REPASO: Amazon en todas sus secciones), lo que esta añada."""
+    _hilo_rechazo.hubo = _hilo_rechazo.parcial = _hilo_rechazo.cortado = False    # nada heredado de la tienda anterior
     h, items, err = _tienda_base(t, consulta, nav, paginas)
     repaso = cfg.REPASO.get(h)
     # solo si la búsqueda principal se consultó y respondió (ni tras un rechazo de esta consulta)
@@ -269,9 +270,12 @@ def _repaso(t, plantilla, consulta, nav):
     if st != 200:
         return None
     try:
-        return [x for x in extract.analiza(html, url, consulta)[0] if JUEGO.search(extract.normaliza(x["titulo"]))]
+        items, sig = extract.analiza(html, url, consulta)
     except Exception:                               # una página rara no tira la búsqueda entera
         return None
+    if sig:                  # hay más páginas que no se leen: lo que no salga puede estar en ellas
+        _hilo_rechazo.cortado = True
+    return [x for x in items if JUEGO.search(extract.normaliza(x["titulo"]))]
 
 
 def _tienda_base(t, consulta, nav=None, paginas=1):
@@ -440,12 +444,15 @@ def ficha(x, lista=None):
     (el listado de algunas tiendas no lo dice). Se guarda unas horas para no repetir la consulta."""
     nada = {"idioma": None, "agotado": None, "preventa": None}
     t = next((t for t in (lista or cfg.carga()) if t["host"] == x.get("tienda")), {})
-    if "btitem=" in x["url"] or x.get("importado") or not _ficha_permitida(t, x):
-        return nada         # pegado a mano, tienda «solo enlace», caída o bloqueada: su ficha no se consulta
+    if "btitem=" in x["url"] or x.get("importado"):
+        return nada         # pegado a mano: su ficha no se consulta
     with bd.conecta() as c:
         f = c.execute("SELECT idioma, agotado, preventa, ts, leida FROM fichas WHERE url=?", (x["url"],)).fetchone()
     if f and time.time() - f["ts"] < FICHA_HORAS * 3600:
         return _de_ficha(f)
+    reciente = bool(f and f["leida"] and time.time() - f["leida"] < FICHA_CONSERVA_HORAS * 3600)
+    if not _ficha_permitida(t, x):  # «solo enlace», caída, bloqueada o con captcha: no se le pide; vale lo que dijo hace poco
+        return _de_ficha(f) if reciente else nada
     try:
         if t.get("js") and navegador.disponible() and ajustes.carga()["usar_navegador"]:
             st, html = navegador.get(x["url"], visible=None)
@@ -462,7 +469,6 @@ def ficha(x, lista=None):
     if st != 200:                 # se recuerda el fallo un rato: si no, se pediría otra vez en cada búsqueda
         # El idioma ya leído se conserva, y el stock leído hace poco también: si no, un agotado pasaba a «no se sabe», el
         # listado lo daba por disponible y su aviso te volvía a llegar cada vez que su ficha fallaba.
-        reciente = bool(f and f["leida"] and time.time() - f["leida"] < FICHA_CONSERVA_HORAS * 3600)
         with bd.conecta() as c:
             c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET "
                       "agotado=CASE WHEN ? THEN agotado END, preventa=CASE WHEN ? THEN preventa END, ts=excluded.ts",

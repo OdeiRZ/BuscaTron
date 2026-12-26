@@ -1118,15 +1118,18 @@ class RevisionCompleta26(RevisionIndependiente):
 class SegundaRevisionCompleta26(RevisionIndependiente):
     """v0.25.58: segunda revisión del código completo del 26/12."""
 
-    def _chrome(self, goto=None):
-        """Un Chrome de mentira: apunta las navegaciones y guarda su filtro de rutas."""
+    def _chrome(self, goto=None, redirige=None):
+        """Un Chrome de mentira: apunta las navegaciones (y adónde acaban, con «redirige») y guarda su filtro de rutas."""
         from buscatron import navegador
         import queue as _q
         visitas, filtro = [], []
 
         class Pag:
+            url = "about:blank"
+
             def goto(self, url, **k):
                 visitas.append(url)
+                self.url = (redirige or {}).get(url, url)
                 if goto:
                     goto(url)
                 return mock.Mock(status=200)
@@ -1144,29 +1147,27 @@ class SegundaRevisionCompleta26(RevisionIndependiente):
         pw.__enter__.return_value.chromium.launch_persistent_context.return_value = Ctx()
         return navegador, _q, visitas, filtro, pw
 
-    def test_chrome_no_navega_a_una_tienda_que_no_se_consulta_y_no_se_queda_en_ella(self):
+    def test_chrome_no_lee_una_tienda_que_no_se_consulta_y_no_se_queda_en_ella(self):
+        # v0.25.61: sin filtro de rutas (le quitaba la caché a Chrome y las redirecciones no pasan por él): se mira adónde acabó
         from buscatron import ritmo
-        navegador, _q, visitas, filtro, pw = self._chrome()
+        navegador, _q, visitas, filtro, pw = self._chrome(redirige={"https://b.es/": "https://www.dungeonmarvels.com/x"})
         tiendas.guarda([{"host": "dungeonmarvels.com", "bloqueo": {"desde": 1}, "activa": False}])
         ritmo._bloqueadas[:] = [None, frozenset()]
         with mock.patch("playwright.sync_api.sync_playwright", lambda: pw), mock.patch.object(ritmo, "justo_antes"):
             h = navegador._Hilo(False)
             h.start()
             h.listo.wait(5)
-            sal, emp = _q.Queue(), threading.Event()
-            h.cola.put(("https://a.es/", sal, 0, emp))
-            sal.get(timeout=5)
+            r = []
+            for u in ("https://a.es/", "https://b.es/"):
+                sal, emp = _q.Queue(), threading.Event()
+                h.cola.put((u, sal, 0, emp))
+                r.append(sal.get(timeout=5))
             h.cola.put((None, None, 0, None))
             h.join(5)
-        self.assertEqual(visitas, ["https://a.es/", "about:blank"])    # tras leerla, la pestaña vuelve a «about:blank»
-        ruta = mock.Mock()
-        ruta.request.is_navigation_request.return_value, ruta.request.url = True, "https://www.dungeonmarvels.com/redirigida"
-        filtro[0](ruta)
-        ruta.abort.assert_called_once()                              # una redirección a una tienda que te bloqueó: no
-        ruta = mock.Mock()
-        ruta.request.is_navigation_request.return_value, ruta.request.url = True, "https://a.es/otra"
-        filtro[0](ruta)
-        ruta.continue_.assert_called_once()
+        self.assertEqual(filtro, [])                                 # sin filtro: Chrome conserva su caché
+        self.assertEqual(r[0][0], 200)
+        self.assertIsInstance(r[1], ritmo.Prohibida)                 # acabó en una tienda que te bloqueó: no se lee
+        self.assertEqual(visitas, ["https://a.es/", "about:blank", "https://b.es/", "about:blank"])   # y no se queda en ella
 
     def test_si_chrome_muere_la_cola_se_entera(self):
         from buscatron import navegador
@@ -1444,6 +1445,114 @@ class CuartaRevisionCompleta26(RevisionIndependiente):
         finally:
             telegram_bot._revisando.release()
         self.assertIn("Ya estoy revisando", dicho[-1])
+
+
+class QuintaRevisionCompleta26(RevisionIndependiente):
+    """v0.25.61: quinta revisión del código completo del 26/12."""
+
+    def test_el_repaso_con_mas_paginas_deja_el_listado_cortado(self):
+        motor._hilo_rechazo.cortado = False
+        with mock.patch.object(motor.fetch, "get", return_value=(200, "<html></html>")), mock.patch.object(motor.time, "sleep"), \
+             mock.patch.object(motor.extract, "analiza", return_value=([], "https://www.amazon.es/s?k=x&page=2")):
+            self.assertEqual(motor._repaso({"host": "www.amazon.es"}, "https://www.amazon.es/s?k={q}", "x", None), [])
+        self.assertTrue(motor._hilo_rechazo.cortado)
+
+    def test_las_marcas_no_se_heredan_de_la_tienda_anterior(self):
+        motor._hilo_rechazo.parcial = motor._hilo_rechazo.cortado = True
+        with mock.patch.object(motor, "_tienda_base", lambda *a: ("t.es", [], "no responde")):
+            motor._tienda({"host": "t.es"}, "x")
+        self.assertFalse(motor._hilo_rechazo.parcial or motor._hilo_rechazo.cortado)
+
+    def test_una_ficha_que_no_se_puede_pedir_usa_lo_que_dijo_hace_poco(self):
+        x = {"url": "https://t.es/p", "tienda": "t.es"}
+        with bd.conecta() as c:
+            c.execute("INSERT OR REPLACE INTO fichas(url, idioma, agotado, preventa, ts, leida) VALUES(?,?,1,0,?,?)",
+                      (x["url"], "es", time.time() - 7 * 3600, time.time() - 3600))
+        with mock.patch.object(motor, "_ficha_permitida", lambda t, x: False), \
+             mock.patch.object(motor.fetch, "get", side_effect=AssertionError("no debía pedirse")):
+            self.assertTrue(motor.ficha(x, [{"host": "t.es"}])["agotado"])
+
+    def test_detectar_chat_usa_la_hora_del_mensaje(self):
+        from buscatron import notifica, telegram_bot
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.ultimo_chat, telegram_bot.escuchando = None, "k"
+        mensaje = {"update_id": 1, "message": {"chat": {"id": 77}, "date": time.time() - 10 * 3600, "text": "hola"}}
+        llamadas = []
+
+        def api(token, metodo, datos=None, timeout=20):
+            llamadas.append(metodo)
+            if metodo == "getUpdates" and llamadas.count("getUpdates") > 1:
+                raise SystemExit                                   # corta el bucle tras la primera tanda
+            return {"result": [mensaje]} if metodo == "getUpdates" else {}
+        with mock.patch.object(telegram_bot.ajustes, "carga", lambda: {"telegram_token": "k", "telegram_chat": ""}), \
+             mock.patch.object(telegram_bot, "_api", api):
+            with self.assertRaises(SystemExit):
+                telegram_bot._bucle()
+        with self.assertRaises(ValueError):                         # de hace 10 h: no se guarda como tuyo
+            notifica.detectar_chat({"telegram_token": "k"})
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.ultimo_chat = telegram_bot.escuchando = None
+
+    def test_una_orden_atrasada_no_se_hace(self):
+        from buscatron import telegram_bot
+        mensaje = {"update_id": 1, "message": {"chat": {"id": 5}, "date": time.time() - 3 * 3600, "text": "/revisar"}}
+        dicho, n = [], [0]
+
+        def api(token, metodo, datos=None, timeout=20):
+            if metodo == "getUpdates":
+                n[0] += 1
+                if n[0] > 1:
+                    raise SystemExit
+                return {"result": [mensaje]}
+            return {}
+        with mock.patch.object(telegram_bot.ajustes, "carga", lambda: {"telegram_token": "k", "telegram_chat": "5"}), \
+             mock.patch.object(telegram_bot, "_api", api), mock.patch.object(telegram_bot, "responde", dicho.append), \
+             mock.patch.object(telegram_bot, "atiende", side_effect=AssertionError("no debía hacerla")), \
+             mock.patch.object(telegram_bot.threading, "Thread", lambda target, args, daemon: mock.Mock(start=lambda: target(*args))):
+            with self.assertRaises(SystemExit):
+                telegram_bot._bucle()
+        self.assertIn("hace 3 h", dicho[0])
+        telegram_bot.ultimo_chat = telegram_bot.escuchando = None
+
+    def test_chrome_no_se_para_esperando_el_turno_de_una_tienda(self):
+        from buscatron import ritmo
+        navegador, _q, visitas, filtro, pw = SegundaRevisionCompleta26._chrome(self)
+        faltas = {"https://a.es/2": [5, 0]}                          # a.es aún no tiene turno la primera vez
+
+        def falta(u):
+            return faltas[u].pop(0) if u in faltas and faltas[u] else 0
+        with mock.patch("playwright.sync_api.sync_playwright", lambda: pw), mock.patch.object(ritmo, "justo_antes"), \
+             mock.patch.object(ritmo, "falta", falta), mock.patch.object(ritmo, "comprueba_url"):
+            h = navegador._Hilo(False)
+            salidas = []
+            for u in ("https://a.es/2", "https://b.es/"):
+                sal, emp = _q.Queue(), threading.Event()
+                h.cola.put((u, sal, 0, emp))
+                salidas.append(sal)
+            h.start()
+            h.listo.wait(5)
+            for sal in salidas:
+                sal.get(timeout=5)
+            h.cola.put((None, None, 0, None))
+            h.join(5)
+        self.assertEqual([v for v in visitas if v != "about:blank"], ["https://b.es/", "https://a.es/2"])   # b.es pasó antes
+
+    def test_lo_que_llega_tarde_a_un_chrome_que_se_cierra_va_al_nuevo(self):
+        from buscatron import navegador
+        viejo = mock.Mock(visible=True, error=None, a_proposito=True)
+        viejo.is_alive.return_value = True
+        viejo.listo.wait.return_value = True
+        # se cierra para quitar la ventana (cierra_ventana deja _hilo a None) y lo que tenía en cola recibe «Cerrado»
+        viejo.cola.put.side_effect = lambda item: (item[3].set(), setattr(navegador, "_hilo", None),
+                                                   item[1].put(navegador.Cerrado("el navegador se ha cerrado")))
+        nuevo = mock.Mock(visible=False, error=None, a_proposito=False)
+        nuevo.is_alive.return_value = True
+        nuevo.listo.wait.return_value = True
+        nuevo.cola.put.side_effect = lambda item: (item[3].set(), item[1].put((200, "<html>ok</html>" * 400)))
+        hilos = iter([viejo, nuevo])
+        with mock.patch.object(navegador, "_hilo", None), mock.patch.object(navegador, "_Hilo", lambda v: next(hilos)), \
+             mock.patch.object(navegador.ritmo, "espera"):
+            self.assertEqual(navegador.get("https://a.es/f", visible=True)[0], 200)
 
 
 if __name__ == "__main__":

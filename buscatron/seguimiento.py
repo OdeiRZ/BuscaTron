@@ -201,7 +201,7 @@ def limpia_avisos(seg_id, res, informe):
     nombres = {(x.get("tienda"), x.get("titulo")) for x in res}     # el mismo producto con otro enlace (su ficha o el listado)
     cortadas = {h for h, i in informe.items() if i.get("cortado")}
     sin_respuesta = {h for h, i in informe.items() if i.get("caida") or i.get("parcial")       # a medias: tampoco se sabe
-                     or set(motor.NO_CONSULTADAS) & {i.get("error"), i.get("error_tienda")}}
+                     or i.get("error") in motor.NO_CONSULTADAS}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}

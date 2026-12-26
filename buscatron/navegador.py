@@ -32,6 +32,10 @@ class Desafio(Exception):
     """La tienda pide una comprobación humana."""
 
 
+class Cerrado(RuntimeError):
+    """El Chrome al que se pidió la página se cerró antes de atenderla."""
+
+
 def ejecutable():
     for r in RUTAS:
         p = os.path.expandvars(r)
@@ -71,6 +75,7 @@ class _Hilo(threading.Thread):
     def __init__(self, visible):
         super().__init__(daemon=True, name="navegador")
         self.visible, self.cola, self.listo, self.error = visible, queue.Queue(), threading.Event(), None
+        self.a_proposito = False         # se cierra para cambiar de ventana: lo que quede en su cola va al Chrome nuevo
 
     def run(self):
         try:
@@ -87,16 +92,6 @@ class _Hilo(threading.Thread):
                         if intento == 3:
                             raise
                         time.sleep(4)
-                def guarda(route):
-                    # cada navegación (también las redirecciones y las recargas de una pantalla de carga): nunca a una tienda
-                    # que no se consulta (te bloqueó, «solo enlace», Bixoto…)
-                    if route.request.is_navigation_request():
-                        try:
-                            ritmo.comprueba_url(route.request.url)
-                        except Exception:           # noqa: BLE001  (también si la lista no se puede leer: nada)
-                            return route.abort()
-                    return route.continue_()
-                ctx.route("**/*", guarda)
                 pag = ctx.pages[0] if ctx.pages else ctx.new_page()
                 self.listo.set()
                 while True:
@@ -105,10 +100,17 @@ class _Hilo(threading.Thread):
                         break
                     if getattr(empieza, "cancelada", False):
                         continue            # quien la pidió ya se cansó de esperar: abrirla ahora sería una petición fuera de ritmo
+                    if ritmo.falta(url) > 0 and not self.cola.empty() and all(i[0] for i in list(self.cola.queue)):
+                        self.cola.put((url, sal, espera, empieza))     # su tienda aún no tiene turno: antes, las de otras
+                        time.sleep(0.2)
+                        continue
                     empieza.set()
                     try:
                         ritmo.justo_antes(url)      # el turno, al abrirla de verdad (no al entrar en la cola)
                         resp = pag.goto(url, wait_until="domcontentloaded", timeout=45000)
+                        # ¿acabó en una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…) por una redirección?
+                        # No se sigue leyendo (ni se espera a que cargue lo demás)
+                        ritmo.comprueba_url(pag.url)
                         try:
                             pag.wait_for_load_state("networkidle", timeout=12000)
                         except Exception:
@@ -139,6 +141,7 @@ class _Hilo(threading.Thread):
                                         pass
                                     contenido = _contenido(pag)
                                     break
+                        ritmo.comprueba_url(pag.url)      # también tras una recarga de su pantalla de carga
                         sal.put((estado, contenido))
                     except Exception as e:
                         sal.put(e)
@@ -166,7 +169,7 @@ class _Hilo(threading.Thread):
                     break
                 if sal is not None:
                     empieza.set()
-                    sal.put(RuntimeError("el navegador se ha cerrado"))
+                    sal.put(Cerrado("el navegador se ha cerrado"))
 
 
 _hilo = None
@@ -192,16 +195,18 @@ def cierra_ventana():
     global _hilo
     with _cerrojo:
         if _hilo is not None and _hilo.is_alive() and _hilo.visible:
+            _hilo.a_proposito = True
             _hilo.cola.put((None, None, 0, None))
             _hilo.join(EN_COLA)
             _hilo = None
 
 
-def get(url, visible=False, timeout=120, esperar_humano=0):
+def get(url, visible=False, timeout=120, esperar_humano=0, otra_vez=True):
     """Como fetch.get pero renderizando la página. Lanza Desafio si pide comprobación humana.
     Con visible=True y esperar_humano>0 (segundos) da tiempo a que la resuelvas tú en la ventana. visible=None: con el Chrome
     que haya abierto (una ficha no cierra la ventana en la que estás resolviendo un captcha)."""
     global _hilo
+    pedido = visible
     ritmo.espera(url)
     with _cerrojo:
         if visible is None:
@@ -209,6 +214,7 @@ def get(url, visible=False, timeout=120, esperar_humano=0):
         if _hilo is not None and _hilo.is_alive() and _hilo.visible != visible:
             # Se cierra cuando acabe lo que ya tiene en cola (la cola va en orden): cortarlo dejaba páginas a medias
             # («Target page… closed») y el perfil ocupado para el Chrome nuevo («no se pudo abrir el navegador»).
+            _hilo.a_proposito = True
             _hilo.cola.put((None, None, 0, None))
             _hilo.join(EN_COLA)
             _hilo = None
@@ -228,11 +234,15 @@ def get(url, visible=False, timeout=120, esperar_humano=0):
     while not empieza.wait(1):
         if time.time() > fin or not h.is_alive():
             empieza.cancelada = True
+            if not h.is_alive() and h.a_proposito and otra_vez:     # se cerró para cambiar de ventana: al Chrome nuevo
+                return get(url, pedido, timeout, esperar_humano, otra_vez=False)
             raise TimeoutError("el navegador tenía demasiadas páginas pendientes" if h.is_alive() else "el navegador se ha cerrado") from None
     try:
         r = sal.get(timeout=timeout + espera)
     except queue.Empty:
         raise TimeoutError("el navegador no respondió a tiempo") from None
+    if isinstance(r, Cerrado) and h.a_proposito and otra_vez:
+        return get(url, pedido, timeout, esperar_humano, otra_vez=False)
     if isinstance(r, Exception):
         raise r
     estado, html = r

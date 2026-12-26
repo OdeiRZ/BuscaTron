@@ -3,6 +3,17 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.61] - 2026-12-26
+
+### Corregido (quinta revisión del código completo)
+- Chrome vuelve a usar su caché: el filtro de navegaciones de la v0.25.58 se la quitaba, y en cada página volvía a pedir a la tienda todas sus imágenes, estilos y scripts (peticiones de más). Además las redirecciones no pasaban por él. Ahora se mira adónde acabó cada página: si es una tienda que no se consulta, no se lee y la pestaña se deja en blanco.
+- Chrome ya no se queda parado esperando el turno de una tienda (hasta 15 s) con páginas de otras tiendas detrás: pasan antes las demás.
+- Cuando se cierra la ventana de los captchas, lo que otra búsqueda o revisión acababa de pedir a ese Chrome va al Chrome nuevo (antes salía como «no consultada»).
+- El repaso de Amazon es una página de una búsqueda más larga: lo que solo sale en él (Eternal Decks) ya no se te vuelve a avisar al cambiar de página.
+- Una ficha que no se puede pedir (captcha reciente, tienda en espera) usa el stock que dijo hace poco (hasta 48 h): un agotado ya no volvía a avisar como disponible.
+- «Detectar chat» usa la hora en que se escribió cada mensaje, no la hora a la que BuscaTron lo lee (al arrancar llegan mensajes de hasta 24 h).
+- El bot de Telegram no hace las órdenes que le escribiste con BuscaTron apagado (un /revisar de hace horas consultaba todas las tiendas al arrancar): te dice que se lo vuelvas a enviar si aún lo quieres.
+
 ## [0.25.60] - 2026-12-26
 
 ### Corregido (cuarta revisión del código completo)

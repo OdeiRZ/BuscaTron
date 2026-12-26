@@ -71,6 +71,7 @@ class PestanaColgada(unittest.TestCase):
     def test_tras_un_cuelgue_se_abre_otra_pestana(self):
         """«Page crashed» en una tienda no deja la pestaña muerta para las siguientes."""
         class Pag:
+            url = "about:blank"          # como Playwright: adónde acabó la página
             def __init__(self, n): self.n = n
             def goto(self, url, **k):
                 if self.n == 0: raise RuntimeError("Page.goto: Page crashed")
