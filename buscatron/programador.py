@@ -19,8 +19,8 @@ def vigiladas(ahora=None, hilo=False):
     ahora = ahora or time.time()
     if _hilo[0] is not None and _hilo[0].is_alive():
         return None
-    if ahora - max(_ultima_revision[0], seguimiento.fin_revision()) < ESPACIO_VIGILADAS:     # desde que acabó la anterior
-        return None
+    if seguimiento.en_curso() or ahora - max(_ultima_revision[0], seguimiento.fin_revision()) < ESPACIO_VIGILADAS:
+        return None          # ni con otra en marcha («Buscar ahora», /revisar): los 10 min cuentan desde que acaba
     segs = {s["id"]: s for s in seguimiento.lista()}
     pendientes = [i for i in seguimiento.pendientes(ahora) if not segs.get(i, {}).get("revisando")]
     if not pendientes:

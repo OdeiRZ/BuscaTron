@@ -23,6 +23,11 @@ DESAFIO = re.compile(r"captcha|verify you are human|just a moment|attention requ
                      r"comprobaci[oó]n de seguridad|no eres un robot|robot check|acceso denegado|access denied|verificaci[oó]n de seguridad|cloudflare", re.I)
 
 
+RETO = re.compile(r"captcha|verify you are human|just a moment|are you a robot|comprobaci[oó]n de seguridad|no eres un robot|"
+                  r"robot check|verificaci[oó]n de seguridad|challenge", re.I)     # una comprobación que puedes resolver
+RECHAZO = re.compile(r"access denied|acceso denegado|you have been blocked|has sido bloquead", re.I)
+
+
 class Desafio(Exception):
     """La tienda pide una comprobación humana."""
 
@@ -46,6 +51,8 @@ def disponible():
 def desafio(estado, html):
     """¿La página es una comprobación humana (captcha, «verificación de seguridad»…) y no la tienda?"""
     texto = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S | re.I)
+    if estado in (401, 403, 429) and (RECHAZO.search(texto[:20000]) or not RETO.search(texto[:20000])):
+        return False        # te rechaza («access denied», una página corta): es un rechazo y cuenta como tal, no un captcha
     return bool(estado in (202, 403, 429, 503) and (DESAFIO.search(texto) or len(texto) < 3000)
                 or DESAFIO.search(texto[:6000]) and len(texto) < 20000)
 
@@ -177,6 +184,17 @@ def cierra(espera=0):
         _hilo = None
     if espera and h:
         h.join(espera)
+
+
+def cierra_ventana():
+    """Cierra la ventana de Chrome abierta para que resolvieras captchas, cuando acaba lo que tiene en cola: lo que venga
+    después (revisiones, fichas) vuelve a ir sin ventana, en vez de cargar tiendas en tu pantalla."""
+    global _hilo
+    with _cerrojo:
+        if _hilo is not None and _hilo.is_alive() and _hilo.visible:
+            _hilo.cola.put((None, None, 0, None))
+            _hilo.join(EN_COLA)
+            _hilo = None
 
 
 def get(url, visible=False, timeout=120, esperar_humano=0):

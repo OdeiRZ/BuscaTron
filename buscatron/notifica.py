@@ -108,7 +108,8 @@ def detectar_chat(a=None):
         raise ValueError("falta el token de Telegram")
     from . import telegram_bot           # si el bot de órdenes está escuchando, es él quien recibe los mensajes
     varios = ValueError("han escrito al bot varios chats: para no guardar el de otra persona, escríbele solo tú y vuelve a pulsar")
-    if telegram_bot.ultimo_chat or telegram_bot.chats_sin_configurar:     # el bot está escuchando: él ve los mensajes
+    if telegram_bot.escuchando == a["telegram_token"] or telegram_bot.ultimo_chat or telegram_bot.chats_sin_configurar:
+        # el bot de órdenes está escuchando: él ve los mensajes (pedirlos aparte daría «409 Conflict»)
         recientes = {c for c, t in telegram_bot.chats_sin_configurar.items() if time.time() - t < 900}
         if len(recientes) > 1:
             telegram_bot.chats_sin_configurar.clear()
@@ -118,15 +119,22 @@ def detectar_chat(a=None):
         if telegram_bot.ultimo_chat and telegram_bot.ultimo_chat == str(a.get("telegram_chat") or ""):
             return telegram_bot.ultimo_chat          # ya configurado: el bot solo atiende a tu chat
         raise ValueError("nadie ha escrito al bot en los últimos 15 minutos: escríbele algo y vuelve a pulsar")
-    url =f"https://api.telegram.org/bot{a['telegram_token']}/getUpdates"
-    with urllib.request.urlopen(url, timeout=20) as r:
-        res = json.load(r).get("result", [])
-    chats = [str(m["chat"]["id"]) for u in res if (m := u.get("message") or u.get("channel_post"))]
+    url = f"https://api.telegram.org/bot{a['telegram_token']}/getUpdates"
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            res = json.load(r).get("result", [])
+    except urllib.error.HTTPError as e:
+        if e.code == 409:                # el bot de órdenes acaba de ponerse a leer los mensajes
+            raise ValueError("el bot está leyendo los mensajes: escríbele algo y vuelve a pulsar en unos segundos") from None
+        raise
+    # solo lo de los últimos 15 minutos: Telegram guarda hasta 24 h y un mensaje de hace horas puede ser de otra persona
+    chats = [str(m["chat"]["id"]) for u in res
+             if (m := u.get("message") or u.get("channel_post")) and time.time() - m.get("date", 0) < 900]
     if len(set(chats)) > 1:
         raise varios
     if chats:
         return chats[-1]
-    raise ValueError("no hay mensajes: escribe algo a tu bot en Telegram y reintenta")
+    raise ValueError("no hay mensajes de los últimos 15 minutos: escribe algo a tu bot en Telegram y reintenta")
 
 
 def correo(asunto, texto, a=None):

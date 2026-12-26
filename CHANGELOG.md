@@ -3,6 +3,20 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.60] - 2026-12-26
+
+### Corregido (cuarta revisión del código completo)
+- El mismo producto que sale con otro enlace (su ficha cuando la búsqueda salta a ella, o el del listado) ya no te llega otra vez: su aviso sigue y se pone al día con el enlace de ahora.
+- Un producto que no salió porque su listado tenía más páginas sin leer (el límite de páginas, una tienda recién reactivada en «suave») ya no se te vuelve a avisar cuando aparece: su aviso deja de verse sin olvidarse, y si vuelve igual o más caro reaparece sin mandártelo. Si la tienda enseñó su listado entero y ya no estaba, al volver sí se avisa, como antes (es noticia).
+- Una ficha que falla conserva el stock que dijo hace poco (hasta 48 h): un agotado ya no pasaba a «disponible» por falta de dato y te llegaba otra vez cada vez que su ficha fallaba.
+- En Chrome, un 403/429 que no es una comprobación humana («access denied», una página corta) cuenta como rechazo, como en la lectura directa: antes se tomaba por captcha y una tienda que te rechazaba nunca pasaba a esperar.
+- Un captcha en la página 2 de un listado se apunta y ya no borra el que había (antes la tienda se daba por «responde bien»).
+- La ventana de Chrome de los captchas se cierra al acabar con ellos: antes se quedaba abierta y las revisiones siguientes cargaban tiendas en tu pantalla.
+- No se lanza una revisión automática mientras hay otra en marcha («Buscar ahora», /revisar): los 10 minutos cuentan desde que acaba.
+- «Detectar chat» sin el bot escuchando solo mira los mensajes de los últimos 15 minutos (Telegram guarda hasta 24 h y uno viejo puede ser de otra persona).
+- Dos /revisar seguidos ya no revisan dos veces las mismas tiendas.
+- Una página rara en el repaso de Amazon ya no tira la búsqueda entera.
+
 ## [0.25.59] - 2026-12-26
 
 ### Corregido (tercera revisión del código completo)

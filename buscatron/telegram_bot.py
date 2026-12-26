@@ -14,7 +14,9 @@ from . import ajustes, motor, notifica, seguimiento, servicio
 
 ultimo_chat = None          # último chat que escribió al bot (lo usa «Detectar chat» en Ajustes)
 chats_sin_configurar = {}   # chat → cuándo escribió, mientras no hay chat en Ajustes (si hay más de uno, no se adivina)
+escuchando = None           # el token cuyos mensajes lee el bot (entonces «Detectar chat» no los pide aparte)
 _ocupado = threading.Lock()
+_revisando = threading.Lock()   # /revisar, de uno en uno
 AYUDA = ("BuscaTron te responde aquí:\n"
          "/buscar civil war — busca en tus tiendas y te manda los 5 productos más baratos\n"
          "/vigiladas — tus búsquedas vigiladas y cuándo se revisan\n"
@@ -79,14 +81,19 @@ def revisar():
         return responde("No hay búsquedas vigiladas activas.")
     if servicio.saliendo():
         return responde("BuscaTron se está reiniciando: vuelve a escribirme en un minuto.")
-    responde(f"Revisando {len(activas)} búsqueda(s) vigilada(s), de una en una. Los avisos te llegarán como siempre.")
-    saltadas = []
-    for s in activas:
-        if servicio.saliendo():
-            return responde("BuscaTron se está reiniciando: he parado la revisión. Vuelve a escribirme en un minuto.")
-        if seguimiento.revisa(s["id"], automatica=True).get("ocupado"):     # automática: respeta los captchas recientes
-            saltadas.append(s["nombre"])
-    responde("Revisión terminada." + (f" No he repetido {', '.join(saltadas)}: ya se estaba revisando." if saltadas else ""))
+    if not _revisando.acquire(blocking=False):     # dos /revisar seguidos revisaban dos veces las mismas tiendas
+        return responde("Ya estoy revisando tus vigiladas; espera a que termine.")
+    try:
+        responde(f"Revisando {len(activas)} búsqueda(s) vigilada(s), de una en una. Los avisos te llegarán como siempre.")
+        saltadas = []
+        for s in activas:
+            if servicio.saliendo():
+                return responde("BuscaTron se está reiniciando: he parado la revisión. Vuelve a escribirme en un minuto.")
+            if seguimiento.revisa(s["id"], automatica=True).get("ocupado"):     # automática: respeta los captchas recientes
+                saltadas.append(s["nombre"])
+        responde("Revisión terminada." + (f" No he repetido {', '.join(saltadas)}: ya se estaba revisando." if saltadas else ""))
+    finally:
+        _revisando.release()
 
 
 def atiende(texto):
@@ -111,7 +118,7 @@ def atiende(texto):
 
 
 def _bucle():
-    global ultimo_chat
+    global ultimo_chat, escuchando
     offset, menu_puesto = None, None
     while True:
         try:
@@ -125,6 +132,7 @@ def _bucle():
                 menu_puesto, offset = token, None        # otro bot: su numeración de mensajes empieza de nuevo
             datos = {"timeout": 50, **({"offset": offset} if offset else {})}
             r = _api(token, "getUpdates", datos, timeout=65)
+            escuchando = token
         except Exception:
             time.sleep(15)
             continue

@@ -55,7 +55,7 @@ def limpia(dias=180, ahora=None):
         borradas["importados"] = c.execute("DELETE FROM importados WHERE ts < ?", (ahora - 7 * 86400,)).rowcount
         borradas["recordatorios"] = c.execute("DELETE FROM recordatorios WHERE ts_importado < ?", (ahora - 7 * 86400,)).rowcount
         # un aviso quitado solo sirve para no repetirlo durante 30 días (seguimiento.REAVISO_DIAS)
-        borradas["avisos"] = c.execute("DELETE FROM avisos WHERE oculto=1 AND ts < ?", (ahora - 60 * 86400,)).rowcount
+        borradas["avisos"] = c.execute("DELETE FROM avisos WHERE oculto IN (1, 2) AND ts < ?", (ahora - 60 * 86400,)).rowcount
         borradas["estado_tiendas"] = c.execute("""DELETE FROM estado_tiendas WHERE rowid NOT IN (
             SELECT rid FROM (SELECT rowid rid, ROW_NUMBER() OVER (PARTITION BY host ORDER BY ts DESC) n FROM estado_tiendas) WHERE n <= 30) AND ts < ?""", (ahora - 40 * 86400,)).rowcount
     return borradas
@@ -93,7 +93,7 @@ def _prepara(c):
     for tabla, columna in (("seguimientos", "castellano INTEGER DEFAULT 1"), ("seguimientos", "opciones TEXT DEFAULT '{}'"),
                            ("precios", "preventa INTEGER DEFAULT 0"), ("avisos", "oculto INTEGER DEFAULT 0"),
                            ("precios", "clave TEXT"), ("seguimientos", "duracion REAL"), ("avisos", "pendiente INTEGER DEFAULT 0"),
-                           ("avisos", "avisado REAL"), ("caidas", "rechazos INTEGER DEFAULT 0")):   # bases creadas por versiones anteriores
+                           ("avisos", "avisado REAL"), ("caidas", "rechazos INTEGER DEFAULT 0"), ("fichas", "leida REAL")):   # bases creadas por versiones anteriores
         try:
             c.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna}")
         except sqlite3.OperationalError:

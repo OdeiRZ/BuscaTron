@@ -148,6 +148,10 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
             time.sleep(PAUSA)
             try:
                 st2, html2 = get(sig)
+            except navegador.Desafio:                # la página siguiente pide captcha: se apunta y no se olvida
+                _apunta_captcha(t["host"], time.time())
+                _hilo_rechazo.hubo = _hilo_rechazo.parcial = True
+                break
             except Exception:
                 _hilo_rechazo.parcial = True         # leída a medias: lo que no salga no es que ya no esté
                 break
@@ -165,6 +169,9 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
             items += nuevos
             urls_vistas |= {x["url"] for x in nuevos}
             sig = sig2
+        else:
+            if sig and sig not in paginas_vistas:     # quedan páginas sin leer (el límite de páginas, una tienda en «suave»)
+                _hilo_rechazo.cortado = True
         return items, None
     return [], err or "no encuentro su buscador: añade la dirección de búsqueda en «Editar la lista de tiendas»"
 
@@ -261,7 +268,10 @@ def _repaso(t, plantilla, consulta, nav):
         registra_rechazo(t["host"], f"rechazó la búsqueda de repaso (error {st})")
     if st != 200:
         return None
-    return [x for x in extract.analiza(html, url, consulta)[0] if JUEGO.search(extract.normaliza(x["titulo"]))]
+    try:
+        return [x for x in extract.analiza(html, url, consulta)[0] if JUEGO.search(extract.normaliza(x["titulo"]))]
+    except Exception:                               # una página rara no tira la búsqueda entera
+        return None
 
 
 def _tienda_base(t, consulta, nav=None, paginas=1):
@@ -306,7 +316,7 @@ def _apunta_captcha(h, ts):
 
 def _tienda_viva(t, consulta, nav, paginas, estados):
     h = t["host"]
-    _hilo_rechazo.hubo = _hilo_rechazo.parcial = False
+    _hilo_rechazo.hubo = _hilo_rechazo.parcial = _hilo_rechazo.cortado = False
     r = _tienda_consulta(t, consulta, nav, paginas, estados)
     if es_rechazo(r[2]):                                     # responde, pero rechazándote: no insistir
         registra_rechazo(h, r[2])
@@ -407,6 +417,13 @@ def modo_idioma(castellano=True, idioma=None):
 
 FICHA_HORAS = 6       # el stock cambia: la ficha se vuelve a leer pasado este tiempo
 FICHA_FALLO_HORAS = 2     # una ficha que no se pudo leer no se vuelve a pedir hasta pasado este tiempo
+FICHA_CONSERVA_HORAS = 48  # si falla, el stock que dijo su última lectura buena vale hasta este tiempo
+
+
+def _de_ficha(f):
+    return {"idioma": f["idioma"] if f["idioma"] in ("es", "en", "otro") else None,
+            "agotado": None if f["agotado"] is None else bool(f["agotado"]),
+            "preventa": None if f["preventa"] is None else bool(f["preventa"])}
 
 
 def _ficha_permitida(t, x):
@@ -426,11 +443,9 @@ def ficha(x, lista=None):
     if "btitem=" in x["url"] or x.get("importado") or not _ficha_permitida(t, x):
         return nada         # pegado a mano, tienda «solo enlace», caída o bloqueada: su ficha no se consulta
     with bd.conecta() as c:
-        f = c.execute("SELECT idioma, agotado, preventa, ts FROM fichas WHERE url=?", (x["url"],)).fetchone()
+        f = c.execute("SELECT idioma, agotado, preventa, ts, leida FROM fichas WHERE url=?", (x["url"],)).fetchone()
     if f and time.time() - f["ts"] < FICHA_HORAS * 3600:
-        return {"idioma": f["idioma"] if f["idioma"] in ("es", "en", "otro") else None,
-                "agotado": None if f["agotado"] is None else bool(f["agotado"]),
-                "preventa": None if f["preventa"] is None else bool(f["preventa"])}
+        return _de_ficha(f)
     try:
         if t.get("js") and navegador.disponible() and ajustes.carga()["usar_navegador"]:
             st, html = navegador.get(x["url"], visible=None)
@@ -445,11 +460,14 @@ def ficha(x, lista=None):
         # un listado que responde entero lo borra: insistir contra una web que rechaza es lo que acaba en bloqueo
         registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
     if st != 200:                 # se recuerda el fallo un rato: si no, se pediría otra vez en cada búsqueda
+        # El idioma ya leído se conserva, y el stock leído hace poco también: si no, un agotado pasaba a «no se sabe», el
+        # listado lo daba por disponible y su aviso te volvía a llegar cada vez que su ficha fallaba.
+        reciente = bool(f and f["leida"] and time.time() - f["leida"] < FICHA_CONSERVA_HORAS * 3600)
         with bd.conecta() as c:
-            c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) "     # el idioma ya leído se conserva
-                      "ON CONFLICT(url) DO UPDATE SET agotado=NULL, preventa=NULL, ts=excluded.ts",
-                      (x["url"], "", None, None, time.time() - (FICHA_HORAS - FICHA_FALLO_HORAS) * 3600))
-        return nada
+            c.execute("INSERT INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET "
+                      "agotado=CASE WHEN ? THEN agotado END, preventa=CASE WHEN ? THEN preventa END, ts=excluded.ts",
+                      (x["url"], "", None, None, time.time() - (FICHA_HORAS - FICHA_FALLO_HORAS) * 3600, reciente, reciente))
+        return _de_ficha(f) if reciente else nada
     datos = extract.datos_producto(html, x["url"]) or {}
     r = {"idioma": extract.codigo_idioma(extract.idioma_pagina(html)),
          "agotado": datos.get("agotado") if datos else None, "preventa": datos.get("preventa") if datos else None}
@@ -458,9 +476,9 @@ def ficha(x, lista=None):
     if r["idioma"] is None and "amazon." in x["url"]:  # sin campo «Idioma»: de dónde son sus opiniones
         r["idioma"] = extract.idioma_por_resenas(html)
     with bd.conecta() as c:
-        c.execute("INSERT OR REPLACE INTO fichas(url, idioma, agotado, preventa, ts) VALUES(?,?,?,?,?)",
+        c.execute("INSERT OR REPLACE INTO fichas(url, idioma, agotado, preventa, ts, leida) VALUES(?,?,?,?,?,?)",
                   (x["url"], r["idioma"] or "", None if r["agotado"] is None else int(r["agotado"]),
-                   None if r["preventa"] is None else int(r["preventa"]), time.time()))
+                   None if r["preventa"] is None else int(r["preventa"]), time.time(), time.time()))
     return r
 
 
@@ -1078,12 +1096,18 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     progreso.total(prog, len(activas))
 
     parciales = set()                 # tiendas leídas a medias (una página o el repaso fallaron): sus avisos no se tocan
+    cortadas = set()                  # tiendas con páginas sin leer: lo que no salió puede estar en ellas
+
+    def apunta(r):
+        for conjunto, k in ((parciales, "parcial"), (cortadas, "cortado")):
+            conjunto.discard(r[0])
+            if getattr(_hilo_rechazo, k, False):
+                conjunto.add(r[0])
 
     def una(t):
         try:
             r = _tienda(t, consulta, nav, pags(t))
-            if getattr(_hilo_rechazo, "parcial", False):
-                parciales.add(r[0])
+            apunta(r)
             return r
         finally:
             progreso.avanza(prog)
@@ -1095,14 +1119,16 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         # para que el usuario pueda resolverlo; el resto se consulta sin que salga nada en pantalla. Directamente en Chrome
         # (repetir antes la lectura directa es insistir a una tienda que acaba de pedir captcha), y nunca en una revisión
         # automática: nadie está delante para resolverlo y se abriría una ventana sin pedirla.
+        ventana = False
         for i, (host, items, err) in enumerate(resultados):
             if err == DESAFIO:
+                ventana = True
                 r = _tienda({**por_host[host], "js": True}, consulta, {"visible": True}, pags(por_host[host]))
-                parciales.discard(host)
-                if getattr(_hilo_rechazo, "parcial", False):
-                    parciales.add(host)
+                apunta(r)
                 # La ventana ya se abrió y nadie resolvió la comprobación a tiempo: decir eso, no «activa la ventana».
                 resultados[i] = (r[0], r[1], DESAFIO_SIN_RESOLVER if r[2] == DESAFIO else r[2])
+        if ventana:
+            navegador.cierra_ventana()       # era para los captchas: lo que venga después, sin ventana
     progreso.fase(prog, "Mirando el idioma en las fichas")
     idioma_ficha.update(idiomas_de_fichas([x["url"] for _, items, _ in resultados for x in items]))
     for host, items, err in resultados:
@@ -1115,7 +1141,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
                 res.append(x)
                 kept += 1
         informe[host] = {"encontrados": kept, "error": err if not kept else None, "brutos": len(items), "error_tienda": err,
-                         "parcial": host in parciales,
+                         "parcial": host in parciales, "cortado": host in cortadas,
                          "caida": es_caida(err) and not kept}
     for t in manuales:
         enlace = cfg.url_busqueda(t["plantilla"], consulta) if t.get("plantilla") else f"https://{t['host']}/"

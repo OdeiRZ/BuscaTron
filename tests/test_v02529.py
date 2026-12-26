@@ -1319,5 +1319,132 @@ class TerceraRevisionCompleta26(RevisionIndependiente):
         motor._rechazos.clear()
 
 
+class CuartaRevisionCompleta26(RevisionIndependiente):
+    """v0.25.60: cuarta revisión del código completo del 26/12."""
+
+    def _filas(self):
+        with bd.conecta() as c:
+            return [dict(r) for r in c.execute("SELECT url, precio, oculto FROM avisos ORDER BY id")]
+
+    def test_el_mismo_producto_con_otro_enlace_no_se_reavisa(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        self._pon_aviso(sid, 30, ts=ahora - 3600)                                     # te llegó con el enlace «u»
+        nuevos = _revisa_con(sid, seg, [{"url": "u2", "tienda": "a.es", "titulo": "X", "precio": 30}], ahora)
+        self.assertEqual(seguimiento.solo_nuevos(nuevos), [])                         # ahora sale con «u2»: no es nuevo
+        self.assertEqual(self._filas(), [{"url": "u2", "precio": 30, "oculto": 0}])   # el aviso sigue, con su enlace de ahora
+
+    def test_un_listado_cortado_retira_el_aviso_sin_olvidarlo(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None, "cortado": True}})   # quedaban páginas
+        self.assertIsNone(self._fila())                                               # deja de verse…
+        self.assertEqual(self._filas()[0]["oculto"], 2)                               # …pero recuerda que te llegó
+        nuevos = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], ahora)
+        self.assertEqual(seguimiento.solo_nuevos(nuevos), [])                         # vuelve igual: sin mandártelo
+        self.assertIsNotNone(self._fila())                                            # y reaparece
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None}})   # listado entero sin él: se quita
+        self.assertEqual(self._filas(), [])
+
+    def test_una_ficha_que_falla_conserva_el_stock_reciente(self):
+        x, lista = {"url": "https://t.es/p", "tienda": "t.es"}, [{"host": "t.es"}]
+        for leida, agotado in ((time.time() - 3600, True), (time.time() - 72 * 3600, None)):
+            with bd.conecta() as c:
+                c.execute("INSERT OR REPLACE INTO fichas(url, idioma, agotado, preventa, ts, leida) VALUES(?,?,1,0,?,?)",
+                          (x["url"], "es", time.time() - 7 * 3600, leida))
+            with mock.patch.object(motor.fetch, "get", side_effect=OSError("timeout")):
+                self.assertEqual(motor.ficha(x, lista)["agotado"], agotado)
+            self.assertEqual(motor.ficha(x, lista)["agotado"], agotado)               # y lo guardado dice lo mismo
+
+    def test_en_chrome_un_rechazo_no_es_un_captcha(self):
+        from buscatron import navegador
+        self.assertFalse(navegador.desafio(403, "<html><body>Access Denied</body></html>"))
+        self.assertFalse(navegador.desafio(429, "<html><body>Too many requests</body></html>"))
+        self.assertTrue(navegador.desafio(403, "<html><title>Just a moment...</title></html>"))
+        self.assertTrue(navegador.desafio(200, "<html>Introduce el captcha para continuar</html>"))
+
+    def test_un_captcha_en_la_pagina_2_se_apunta(self):
+        ajustes.guarda({"captchas": {}})
+        html1 = '<a href="https://t.es/p1">Vantage uno</a><span>10,00 €</span><a href="https://t.es/?q=vantage&page=2">Siguiente</a>'
+        llamadas = []
+
+        def get(u):
+            llamadas.append(u)
+            if len(llamadas) > 1:
+                raise motor.navegador.Desafio("captcha")
+            return 200, html1
+        motor._hilo_rechazo.hubo = False
+        with mock.patch.object(motor.time, "sleep"):
+            items, err = motor._intenta({"host": "t.es", "plantilla": "https://t.es/?q={q}"}, "vantage", get, paginas=2)
+        self.assertTrue(items)
+        self.assertIn("t.es", motor._captchas())
+        self.assertTrue(motor._hilo_rechazo.hubo)                                     # y no se olvida al leer la página 1
+        ajustes.guarda({"captchas": {}})
+
+    def test_un_listado_con_paginas_sin_leer_queda_cortado(self):
+        html1 = '<a href="https://t.es/p1">Vantage uno</a><span>10,00 €</span><a href="https://t.es/?q=vantage&page=2">Siguiente</a>'
+        motor._hilo_rechazo.cortado = False
+        motor._intenta({"host": "t.es", "plantilla": "https://t.es/?q={q}"}, "vantage", lambda u: (200, html1), paginas=1)
+        self.assertTrue(motor._hilo_rechazo.cortado)
+
+    def test_el_repaso_con_una_pagina_rara_no_tira_la_busqueda(self):
+        with mock.patch.object(motor.fetch, "get", return_value=(200, "<html>raro</html>")), mock.patch.object(motor.time, "sleep"), \
+             mock.patch.object(motor.extract, "analiza", side_effect=ValueError("raro")):
+            self.assertIsNone(motor._repaso({"host": "www.amazon.es"}, "https://www.amazon.es/s?k={q}", "x", None))
+
+    def test_la_ventana_de_los_captchas_se_cierra_al_acabar(self):
+        from buscatron import navegador
+        tiendas.guarda([{"host": "a.es", "activa": True, "plantilla": "https://a.es/?q={q}", "tipo": "tienda"}])
+        ajustes.guarda({"navegador_visible": True, "usar_navegador": True, "captchas": {}})
+        with mock.patch.object(motor, "_tienda", lambda t, *a: (t["host"], [], motor.DESAFIO)), \
+             mock.patch.object(motor.navegador, "disponible", lambda: True), mock.patch.object(navegador, "cierra_ventana") as cierra:
+            motor.buscar("x")
+        cierra.assert_called_once()
+        vivo = mock.Mock(visible=True)
+        vivo.is_alive.return_value = True
+        with mock.patch.object(navegador, "_hilo", vivo):
+            navegador.cierra_ventana()
+            self.assertIsNone(navegador._hilo)
+        vivo.cola.put.assert_called_once_with((None, None, 0, None))
+
+    def test_no_se_lanza_una_automatica_con_otra_en_marcha(self):
+        from buscatron import programador
+        with mock.patch.object(programador, "_ultima_revision", [0.0]), mock.patch.object(programador, "_hilo", [None]), \
+             mock.patch.object(seguimiento, "_fin_revision", [0.0]), mock.patch.object(seguimiento, "_en_curso", {7: time.time()}), \
+             mock.patch.object(seguimiento, "pendientes", lambda ahora=None: [1]), mock.patch.object(seguimiento, "lista", lambda: [{"id": 1, "ultima": 0}]):
+            self.assertIsNone(programador.vigiladas())
+
+    def test_detectar_chat_sin_el_bot_solo_mensajes_recientes(self):
+        import io
+        import json as _json
+        from buscatron import notifica, telegram_bot
+
+        def respuesta(fecha):
+            r = mock.MagicMock()
+            r.__enter__.return_value = io.BytesIO(_json.dumps({"result": [{"message": {"chat": {"id": 42}, "date": fecha}}]}).encode())
+            return r
+        telegram_bot.ultimo_chat, telegram_bot.escuchando = None, None
+        telegram_bot.chats_sin_configurar.clear()
+        with mock.patch.object(notifica.urllib.request, "urlopen", return_value=respuesta(time.time() - 10 * 3600)):
+            with self.assertRaises(ValueError):                                       # de hace 10 h: puede ser de otro
+                notifica.detectar_chat({"telegram_token": "k"})
+        with mock.patch.object(notifica.urllib.request, "urlopen", return_value=respuesta(time.time() - 60)):
+            self.assertEqual(notifica.detectar_chat({"telegram_token": "k"}), "42")
+
+    def test_dos_revisar_seguidos_no_revisan_dos_veces(self):
+        from buscatron import telegram_bot
+        dicho = []
+        telegram_bot._revisando.acquire()
+        try:
+            with mock.patch.object(telegram_bot, "responde", dicho.append), \
+                 mock.patch.object(telegram_bot.seguimiento, "lista", lambda: [{"id": 1, "activo": 1, "nombre": "x"}]), \
+                 mock.patch.object(telegram_bot.seguimiento, "revisa", side_effect=AssertionError("no debía revisar")):
+                telegram_bot.revisar()
+        finally:
+            telegram_bot._revisando.release()
+        self.assertIn("Ya estoy revisando", dicho[-1])
+
+
 if __name__ == "__main__":
     unittest.main()
