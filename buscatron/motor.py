@@ -92,9 +92,10 @@ def registra_rechazo(h, err):
 
 def _espera_rechazo(h):
     marca_caida(h)
-    with bd.conecta() as c:
-        f = c.execute("SELECT fallos FROM caidas WHERE host=?", (h,)).fetchone()
-    if f and f["fallos"] >= BLOQUEO_FALLOS:
+    with bd.conecta() as c:            # las esperas por rechazo, aparte: los fallos de conexión no cuentan para bloquearla
+        c.execute("UPDATE caidas SET rechazos=COALESCE(rechazos, 0) + 1 WHERE host=?", (h,))
+        f = c.execute("SELECT rechazos FROM caidas WHERE host=?", (h,)).fetchone()
+    if f and f["rechazos"] >= BLOQUEO_FALLOS:
         bloquea(h)
 
 
@@ -148,12 +149,14 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
             try:
                 st2, html2 = get(sig)
             except Exception:
+                _hilo_rechazo.parcial = True         # leída a medias: lo que no salga no es que ya no esté
                 break
             if st2 in (401, 403, 429):
                 registra_rechazo(t["host"], f"rechazó la página siguiente (error {st2})")
-                _hilo_rechazo.hubo = True            # que el éxito de la primera página no lo borre
+                _hilo_rechazo.hubo = _hilo_rechazo.parcial = True    # que el éxito de la primera página no lo borre
                 break
             if st2 != 200:
+                _hilo_rechazo.parcial = True
                 break
             mas, sig2 = extract.analiza(html2, sig, consulta, con_estado=con_estado)
             nuevos = [x for x in mas if x["url"] not in urls_vistas]
@@ -229,9 +232,13 @@ def _tienda(t, consulta, nav=None, paginas=1):
     """La tienda y, si tiene búsqueda de repaso (cfg.REPASO: Amazon en todas sus secciones), lo que esta añada."""
     h, items, err = _tienda_base(t, consulta, nav, paginas)
     repaso = cfg.REPASO.get(h)
-    if repaso and not es_caida(err) and not getattr(_hilo_rechazo, "hubo", False):    # ni tras un rechazo de esta consulta
+    # solo si la búsqueda principal se consultó y respondió (ni tras un rechazo de esta consulta)
+    if repaso and not es_caida(err) and err not in NO_CONSULTADAS and not getattr(_hilo_rechazo, "hubo", False):
         vistas = {x["url"] for x in items}
-        nuevos = [x for x in _repaso(t, repaso, consulta, nav) if x["url"] not in vistas]
+        extra = _repaso(t, repaso, consulta, nav)
+        if extra is None:                   # no se pudo leer: lo que solo sale en el repaso no es que ya no esté
+            _hilo_rechazo.parcial = True
+        nuevos = [x for x in extra or [] if x["url"] not in vistas]
         if nuevos:
             items, err = items + nuevos, None
     return h, items, err
@@ -239,20 +246,21 @@ def _tienda(t, consulta, nav=None, paginas=1):
 
 def _repaso(t, plantilla, consulta, nav):
     """Una página de la búsqueda de repaso, solo con lo que por su título es un juego. Sirve para los juegos que la tienda
-    tiene mal clasificados (Eternal Decks no está en «Juguetes y juegos» de Amazon) sin traer relojes ni zapatillas."""
+    tiene mal clasificados (Eternal Decks no está en «Juguetes y juegos» de Amazon) sin traer relojes ni zapatillas. None si
+    no se pudo leer (no es lo mismo que «no trae nada»)."""
     url = cfg.url_busqueda(plantilla, consulta)
     try:
         time.sleep(PAUSA)
         if nav and t.get("js"):
-            st, html = navegador.get(url, visible=nav["visible"], esperar_humano=90 if nav["visible"] else 0)
+            st, html = navegador.get(url, visible=True if nav["visible"] else None, esperar_humano=90 if nav["visible"] else 0)
         else:
             st, html = fetch.get(url)
     except Exception:                               # el repaso nunca estropea lo ya encontrado
-        return []
+        return None
     if st in (401, 403, 429):              # también aquí: el rechazo cuenta, como en el listado
         registra_rechazo(t["host"], f"rechazó la búsqueda de repaso (error {st})")
     if st != 200:
-        return []
+        return None
     return [x for x in extract.analiza(html, url, consulta)[0] if JUEGO.search(extract.normaliza(x["titulo"]))]
 
 
@@ -298,7 +306,7 @@ def _apunta_captcha(h, ts):
 
 def _tienda_viva(t, consulta, nav, paginas, estados):
     h = t["host"]
-    _hilo_rechazo.hubo = False
+    _hilo_rechazo.hubo = _hilo_rechazo.parcial = False
     r = _tienda_consulta(t, consulta, nav, paginas, estados)
     if es_rechazo(r[2]):                                     # responde, pero rechazándote: no insistir
         registra_rechazo(h, r[2])
@@ -333,7 +341,7 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
     if leida and _sin_chrome.get(h, 0) > time.time():
         return h, [], err
     visible = nav["visible"]
-    get = lambda u: navegador.get(u, visible=visible, esperar_humano=90 if visible else 0)
+    get = lambda u: navegador.get(u, visible=True if visible else None, esperar_humano=90 if visible else 0)   # noqa: E731
     plant = t.get("plantilla")
     r, err = _intenta(t, consulta, get, paginas, estados)
     if r:
@@ -397,37 +405,6 @@ def modo_idioma(castellano=True, idioma=None):
     return idioma if idioma in MODOS_IDIOMA else ("castellano" if castellano else "todos")
 
 
-def verifica_idioma(x, lista=None):
-    """El idioma REAL del producto, leyendo su ficha («Idioma: Francés»): el título no basta, porque algunas tiendas
-    (Amazon) traducen los títulos de sus anuncios. Devuelve 'es' | 'en' | 'otro' | None (no se pudo saber).
-    Guarda el resultado 30 días para no volver a pedir la ficha."""
-    if "btitem=" in x["url"]:
-        return None                                       # lo importado a mano no tiene ficha que consultar
-    with bd.conecta() as c:
-        f = c.execute("SELECT codigo, ts FROM idiomas WHERE url=?", (x["url"],)).fetchone()
-    if f and time.time() - f["ts"] < 30 * 86400:
-        return f["codigo"] or None
-    t = next((t for t in (lista or cfg.carga()) if t["host"] == x.get("tienda")), {})
-    if not _ficha_permitida(t, x):
-        return None                                       # «solo enlace», caída o bloqueada: su ficha no se consulta
-    try:
-        if t.get("js") and navegador.disponible() and ajustes.carga()["usar_navegador"]:
-            st, html = navegador.get(x["url"], visible=None)
-        else:
-            st, html = fetch.get(x["url"], timeout=20)
-    except Exception:
-        return None
-    if st in (401, 403, 429):
-        registra_rechazo(t.get("host") or x.get("tienda") or "", f"rechazó la ficha de un producto (error {st})")
-    if st != 200:
-        return None
-    valor = extract.idioma_pagina(html)
-    cod = extract.codigo_idioma(valor)
-    with bd.conecta() as c:
-        c.execute("INSERT OR REPLACE INTO idiomas(url, valor, codigo, ts) VALUES(?,?,?,?)", (x["url"], valor or "", cod or "", time.time()))
-    return cod
-
-
 FICHA_HORAS = 6       # el stock cambia: la ficha se vuelve a leer pasado este tiempo
 FICHA_FALLO_HORAS = 2     # una ficha que no se pudo leer no se vuelve a pedir hasta pasado este tiempo
 
@@ -436,7 +413,8 @@ def _ficha_permitida(t, x):
     """¿Se puede leer la ficha de un producto de esta tienda? No si es «solo enlace» (o de las que nunca se consultan),
     está bloqueada o está esperando tras no responder o rechazarnos."""
     h = t.get("host") or x.get("tienda") or ""
-    return not (t.get("manual") or cfg.nunca(h) or t.get("bloqueo") or caida_hasta(h) > time.time())
+    return not (t.get("manual") or cfg.nunca(h) or t.get("bloqueo") or caida_hasta(h) > time.time()
+                or time.time() - _captchas().get(h, 0) < CAPTCHA_HORAS * 3600)     # ni contra su captcha
 
 
 def ficha(x, lista=None):
@@ -458,6 +436,9 @@ def ficha(x, lista=None):
             st, html = navegador.get(x["url"], visible=None)
         else:
             st, html = fetch.get(x["url"], timeout=20)
+    except navegador.Desafio:                # su ficha pide captcha: se apunta, como en el listado (no se insiste)
+        _apunta_captcha(t.get("host") or x.get("tienda") or "", time.time())
+        st = None
     except Exception:
         st = None
     if st in (401, 403, 429):     # la ficha suma con el listado: dos rechazos seguidos (o un 429) y la tienda espera. Solo
@@ -1096,9 +1077,14 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     prog = progreso.actual()          # la barra de carga de la página: tiendas hechas de cuántas
     progreso.total(prog, len(activas))
 
+    parciales = set()                 # tiendas leídas a medias (una página o el repaso fallaron): sus avisos no se tocan
+
     def una(t):
         try:
-            return _tienda(t, consulta, nav, pags(t))
+            r = _tienda(t, consulta, nav, pags(t))
+            if getattr(_hilo_rechazo, "parcial", False):
+                parciales.add(r[0])
+            return r
         finally:
             progreso.avanza(prog)
     with cf.ThreadPoolExecutor(12) as ex:
@@ -1112,6 +1098,9 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         for i, (host, items, err) in enumerate(resultados):
             if err == DESAFIO:
                 r = _tienda({**por_host[host], "js": True}, consulta, {"visible": True}, pags(por_host[host]))
+                parciales.discard(host)
+                if getattr(_hilo_rechazo, "parcial", False):
+                    parciales.add(host)
                 # La ventana ya se abrió y nadie resolvió la comprobación a tiempo: decir eso, no «activa la ventana».
                 resultados[i] = (r[0], r[1], DESAFIO_SIN_RESOLVER if r[2] == DESAFIO else r[2])
     progreso.fase(prog, "Mirando el idioma en las fichas")
@@ -1126,6 +1115,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
                 res.append(x)
                 kept += 1
         informe[host] = {"encontrados": kept, "error": err if not kept else None, "brutos": len(items), "error_tienda": err,
+                         "parcial": host in parciales,
                          "caida": es_caida(err) and not kept}
     for t in manuales:
         enlace = cfg.url_busqueda(t["plantilla"], consulta) if t.get("plantilla") else f"https://{t['host']}/"

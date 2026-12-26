@@ -47,7 +47,7 @@ def buscar(texto):
     try:
         responde(f"Buscando «{texto}» en tus tiendas… (suele tardar 1 o 2 minutos)")
         with servicio.trabajo("telegram"):
-            res, informe = motor.buscar(texto, ocultar_agotados=True, idioma="castellano")
+            res, informe = motor.buscar(texto, ocultar_agotados=True, idioma="castellano", automatica=True)    # sin ventanas
         grupos = seguimiento.agrupa(res)
         if not grupos:
             return responde(f"No he encontrado «{texto}» en tus tiendas (en castellano y con stock).")

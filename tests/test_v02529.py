@@ -1234,5 +1234,90 @@ class SegundaRevisionCompleta26(RevisionIndependiente):
         telegram_bot.ultimo_chat = None
 
 
+class TerceraRevisionCompleta26(RevisionIndependiente):
+    """v0.25.59: tercera revisión del código completo del 26/12."""
+
+    def test_una_tienda_leida_a_medias_no_pierde_sus_avisos(self):
+        sid, seg = self._vig()
+        self._pon_aviso(sid, 30)
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 3, "error": None, "parcial": True}})     # la página 2 falló
+        self.assertIsNotNone(self._fila())
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 3, "error": None}})                      # leída entera: ya no está
+        self.assertIsNone(self._fila())
+
+    def test_la_pagina_2_que_falla_deja_el_listado_a_medias(self):
+        html1 = '<a href="https://t.es/p1">Vantage uno</a><span>10,00 €</span><a href="https://t.es/?q=vantage&page=2">Siguiente</a>'
+        respuestas = iter([(200, html1), (503, "")])
+        motor._hilo_rechazo.parcial = False
+        with mock.patch.object(motor.time, "sleep"):
+            items, err = motor._intenta({"host": "t.es", "plantilla": "https://t.es/?q={q}"}, "vantage", lambda u: next(respuestas), paginas=2)
+        self.assertTrue(items)
+        self.assertTrue(motor._hilo_rechazo.parcial)
+
+    def test_el_repaso_no_va_si_la_principal_no_se_consulto(self):
+        with mock.patch.object(motor, "_tienda_base", lambda *a: ("www.amazon.es", [], motor.COLA_NAVEGADOR)), \
+             mock.patch.object(motor, "_repaso", side_effect=AssertionError("no debía pedirse")):
+            h, items, err = motor._tienda({"host": "www.amazon.es"}, "x")
+        self.assertEqual(err, motor.COLA_NAVEGADOR)
+
+    def test_una_tienda_lenta_no_acaba_bloqueada(self):
+        motor._rechazos.clear()
+        motor._caidas.clear()
+        tiendas.guarda([{"host": "t.es", "activa": True}])
+        motor.marca_caida("t.es")
+        motor.marca_caida("t.es")                                     # dos veces sin responder…
+        motor.registra_rechazo("t.es", "pide esperar (error 429)")   # …y un 429
+        self.assertFalse(any(t.get("bloqueo") for t in tiendas.carga()))
+        motor._caidas.clear()
+
+    def test_una_ficha_con_captcha_lo_apunta_y_no_se_insiste(self):
+        ajustes.guarda({"captchas": {}})
+        t = {"host": "t.es", "js": True}
+        with mock.patch.object(motor.navegador, "disponible", lambda: True), \
+             mock.patch.object(motor.navegador, "get", side_effect=motor.navegador.Desafio("captcha")):
+            motor.ficha({"url": "https://t.es/a", "tienda": "t.es"}, [t])
+        self.assertIn("t.es", motor._captchas())
+        with mock.patch.object(motor.navegador, "get", side_effect=AssertionError("no debía pedirse")):
+            motor.ficha({"url": "https://t.es/b", "tienda": "t.es"}, [t])
+        ajustes.guarda({"captchas": {}})
+
+    def test_los_10_minutos_cuentan_desde_que_acaba(self):
+        from buscatron import programador
+        with mock.patch.object(programador, "_ultima_revision", [0.0]), mock.patch.object(programador, "_hilo", [None]), \
+             mock.patch.object(seguimiento, "_fin_revision", [time.time() - 60]), \
+             mock.patch.object(seguimiento, "pendientes", lambda ahora=None: [1]), mock.patch.object(seguimiento, "lista", lambda: [{"id": 1, "ultima": 0}]):
+            self.assertIsNone(programador.vigiladas())               # acabó hace 1 min: espera
+
+    def test_una_web_ajena_no_puede_leer_la_api(self):
+        from buscatron import web
+        h = web.Handler.__new__(web.Handler)
+        for host, ajeno in (("127.0.0.1:8790", False), ("localhost:8790", False), ("192.168.0.28:8790", False), ("evil.com:8790", True),
+                            ("[::1]:8790", False)):
+            h.headers = {"Host": host}
+            self.assertEqual(h._host_ajeno(), ajeno, host)
+
+    def test_detectar_chat_sin_mensajes_recientes_no_adivina(self):
+        from buscatron import notifica, telegram_bot
+        telegram_bot.ultimo_chat = "999"
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.chats_sin_configurar["999"] = time.time() - 3600       # un desconocido, hace una hora
+        with self.assertRaises(ValueError):
+            notifica.detectar_chat({"telegram_token": "k"})
+        telegram_bot.chats_sin_configurar.clear()
+        telegram_bot.ultimo_chat = "555"                                   # ya configurado: el bot solo atiende a tu chat
+        self.assertEqual(notifica.detectar_chat({"telegram_token": "k", "telegram_chat": "555"}), "555")
+        telegram_bot.ultimo_chat = None
+
+    def test_tres_rechazos_siguen_bloqueando(self):
+        motor._rechazos.clear()
+        motor._caidas.clear()
+        tiendas.guarda([{"host": "t.es", "activa": True}])
+        for _ in range(motor.BLOQUEO_FALLOS):
+            motor._espera_rechazo("t.es")
+        self.assertTrue(any(t.get("bloqueo") for t in tiendas.carga()))
+        motor._caidas.clear()
+        motor._rechazos.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

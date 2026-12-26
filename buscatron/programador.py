@@ -19,7 +19,7 @@ def vigiladas(ahora=None, hilo=False):
     ahora = ahora or time.time()
     if _hilo[0] is not None and _hilo[0].is_alive():
         return None
-    if ahora - _ultima_revision[0] < ESPACIO_VIGILADAS:
+    if ahora - max(_ultima_revision[0], seguimiento.fin_revision()) < ESPACIO_VIGILADAS:     # desde que acabó la anterior
         return None
     segs = {s["id"]: s for s in seguimiento.lista()}
     pendientes = [i for i in seguimiento.pendientes(ahora) if not segs.get(i, {}).get("revisando")]

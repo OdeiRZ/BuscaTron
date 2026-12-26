@@ -25,6 +25,11 @@ _cerrojo = threading.Lock()
 _en_curso = {}         # id → cuándo empezó su revisión
 _turno = threading.Lock()          # las revisiones, de una en una
 _pegados_pendientes = {}           # id → tiendas pegadas mientras se revisaba
+_fin_revision = [0.0]              # cuándo acabó la última revisión (automática, «Buscar ahora» o /revisar)
+
+
+def fin_revision():
+    return _fin_revision[0]
 
 
 def _num(v):
@@ -184,7 +189,8 @@ def limpia_avisos(seg_id, res, informe):
     que han respondido en esta revisión: un fallo de red no borra nada. Los que siguen se ponen al día en _registra_avisos,
     después de leer las fichas y con las mismas reglas con las que se crean."""
     vivas = {x["url"] for x in res}
-    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or set(motor.NO_CONSULTADAS) & {i.get("error"), i.get("error_tienda")}}
+    sin_respuesta = {h for h, i in informe.items() if i.get("caida") or i.get("parcial")       # a medias: tampoco se sabe
+                     or set(motor.NO_CONSULTADAS) & {i.get("error"), i.get("error_tienda")}}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
     lista = motor.cfg.carga()
     mias = {t["host"] for t in lista}
@@ -421,6 +427,7 @@ def revisa(seg_id, enviar=True, automatica=False):
                     progreso.reinicia(progreso.actual())
                     return _vueltas(seg_id, enviar, automatica)
     finally:
+        _fin_revision[0] = time.time()
         with _cerrojo:
             _en_curso.pop(seg_id, None)
             pendientes = _pegados_pendientes.pop(seg_id, set())

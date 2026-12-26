@@ -3,6 +3,20 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.59] - 2026-12-26
+
+### Corregido (tercera revisión del código completo)
+- Una tienda leída a medias (falló su página 2 o el repaso de Amazon) ya no pierde sus avisos: antes contaba como leída entera, se borraban los avisos de lo que no salió y te volvían a llegar por Telegram como nuevos.
+- El repaso de Amazon solo se hace si su búsqueda principal se consultó de verdad (no tras «no consultada» ni con la cola de Chrome atascada), y ya no borra ese error.
+- Los 10 minutos entre revisiones automáticas cuentan desde que acaba la anterior (también una de «Buscar ahora» o /revisar), no desde que empieza: antes, tras una revisión de 15 min, la siguiente salía en seguida.
+- /buscar desde Telegram no abre ventanas de captcha en el PC (estás en el móvil).
+- Solo los rechazos (403, 429) llevan a «te ha bloqueado»: una tienda que solo va lenta ya no acaba bloqueada.
+- Una ficha que pide captcha lo apunta y no se le piden más fichas a esa tienda durante la espera del captcha.
+- Una revisión ya no cierra la ventana de Chrome en la que resuelves un captcha (usa el Chrome que haya abierto).
+- Una web ajena no puede leer BuscaTron desde tu navegador haciendo que su nombre apunte a tu PC (DNS rebinding): solo se atiende con los nombres de este equipo, tu red, tailscale y tu nombre .ts.net.
+- «Detectar chat» solo guarda el chat que te ha escrito en los últimos 15 minutos (antes podía guardar el de un desconocido de hace rato).
+- Fuera código que nadie usaba (`verifica_idioma`; el idioma ya lo lee la ficha).
+
 ## [0.25.58] - 2026-12-26
 
 ### Corregido (segunda revisión del código completo)

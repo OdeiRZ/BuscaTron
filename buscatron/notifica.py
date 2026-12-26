@@ -108,12 +108,16 @@ def detectar_chat(a=None):
         raise ValueError("falta el token de Telegram")
     from . import telegram_bot           # si el bot de órdenes está escuchando, es él quien recibe los mensajes
     varios = ValueError("han escrito al bot varios chats: para no guardar el de otra persona, escríbele solo tú y vuelve a pulsar")
-    if telegram_bot.ultimo_chat:
+    if telegram_bot.ultimo_chat or telegram_bot.chats_sin_configurar:     # el bot está escuchando: él ve los mensajes
         recientes = {c for c, t in telegram_bot.chats_sin_configurar.items() if time.time() - t < 900}
         if len(recientes) > 1:
             telegram_bot.chats_sin_configurar.clear()
             raise varios
-        return telegram_bot.ultimo_chat
+        if recientes:
+            return recientes.pop()
+        if telegram_bot.ultimo_chat and telegram_bot.ultimo_chat == str(a.get("telegram_chat") or ""):
+            return telegram_bot.ultimo_chat          # ya configurado: el bot solo atiende a tu chat
+        raise ValueError("nadie ha escrito al bot en los últimos 15 minutos: escríbele algo y vuelve a pulsar")
     url =f"https://api.telegram.org/bot{a['telegram_token']}/getUpdates"
     with urllib.request.urlopen(url, timeout=20) as r:
         res = json.load(r).get("result", [])

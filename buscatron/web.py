@@ -196,6 +196,20 @@ def _misma_web(a, b):
     return cfg.sin_www(a) == cfg.sin_www(b)
 
 
+def nombre_ajeno(h):
+    """¿Este nombre (de «Origin» o de «Host») NO es de este equipo? Vale: su nombre, «localhost», su nombre en tu tailnet
+    («odei-pc-gaming.tailXXXX.ts.net»; no cualquier *.ts.net) y las IP locales, de tu red o de tailscale (100.x)."""
+    h = (h or "").lower()
+    equipo = socket.gethostname().lower()
+    if h in ("localhost", equipo) or (h.endswith(".ts.net") and h.split(".")[0] == equipo):
+        return False
+    try:
+        ip = ipaddress.ip_address(h)
+        return not (ip.is_private or ip.is_loopback or ip in TAILSCALE)
+    except ValueError:
+        return True
+
+
 def analiza_direccion(entrada):
     """Devuelve (host, plantilla|None). Admite 'tienda.es' o una URL de búsqueda con {q}."""
     entrada = entrada.strip()
@@ -296,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
         return "pin"
 
     def do_GET(self):
+        if self._host_ajeno():
+            return self._enviar("Acceso no permitido.".encode(), "text/plain; charset=utf-8", 403)
         est = self._estado()
         if est == "denegado":
             return self._enviar("Acceso no permitido desde esta red.".encode(), "text/plain; charset=utf-8", 403)
@@ -327,6 +343,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._fallo(e)
         self._enviar(_pagina().encode(), "text/html; charset=utf-8")
 
+    def _host_ajeno(self):
+        """¿La petición trae en «Host» un nombre que no es de este equipo? Una web puede hacer que su nombre apunte a
+        127.0.0.1 (DNS rebinding) y leer la API desde tu propio navegador: sin esto, las GET no miraban nada."""
+        h = (self.headers.get("Host") or "").strip().lower()
+        if not h:
+            return False
+        h = h[1:h.index("]")] if h.startswith("[") and "]" in h else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+        return nombre_ajeno(h)
+
     def _origen_ajeno(self):
         """¿Petición enviada por otra web abierta en el navegador (Origin de fuera)? La página propia manda su mismo
         origen; el móvil llega por la red local o por tailscale (*.ts.net)."""
@@ -335,17 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if origen.strip().lower() == "null":       # iframe aislado o redirección: no es la página propia
             return True
-        h = (urlparse(origen).hostname or "").lower()
-        equipo = socket.gethostname().lower()
-        # este equipo por su nombre, o su nombre en tu tailnet («odei-pc-gaming.tailXXXX.ts.net»); no cualquier *.ts.net ni
-        # lo que diga la cabecera Host (otra web puede hacer que su nombre apunte a 127.0.0.1)
-        if h in ("localhost", equipo) or (h.endswith(".ts.net") and h.split(".")[0] == equipo):
-            return False
-        try:
-            ip = ipaddress.ip_address(h)
-            return not (ip.is_private or ip.is_loopback or ip in TAILSCALE)   # 100.x: tailscale
-        except ValueError:
-            return True
+        return nombre_ajeno((urlparse(origen).hostname or "").lower())
 
     def _compartir(self):
         """Lo que llega del menú «Compartir» del móvil: se guarda y se abre la página, que lo pone en «Pegar resultados».
@@ -361,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self._host_ajeno():
+            return self._json({"error": "acceso no permitido"}, 403)
         est = self._estado()
         if self.path == "/compartir" and est == "ok":
             return self._compartir()

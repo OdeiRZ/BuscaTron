@@ -93,7 +93,7 @@ def _prepara(c):
     for tabla, columna in (("seguimientos", "castellano INTEGER DEFAULT 1"), ("seguimientos", "opciones TEXT DEFAULT '{}'"),
                            ("precios", "preventa INTEGER DEFAULT 0"), ("avisos", "oculto INTEGER DEFAULT 0"),
                            ("precios", "clave TEXT"), ("seguimientos", "duracion REAL"), ("avisos", "pendiente INTEGER DEFAULT 0"),
-                           ("avisos", "avisado REAL")):   # bases creadas por versiones anteriores
+                           ("avisos", "avisado REAL"), ("caidas", "rechazos INTEGER DEFAULT 0")):   # bases creadas por versiones anteriores
         try:
             c.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna}")
         except sqlite3.OperationalError:
