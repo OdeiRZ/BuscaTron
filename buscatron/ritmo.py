@@ -79,8 +79,11 @@ def falta(url):
     if not h or h in ("127.0.0.1", "localhost"):
         return 0
     with _cerrojo:
-        ahora = time.monotonic()
-        return max(0.0, _hecho.get(h, ahora - INTERVALO) + INTERVALO - ahora)
+        return max(0.0, _falta(h, time.monotonic()))
+
+
+def _falta(h, ahora):
+    return _hecho.get(h, ahora - INTERVALO) + INTERVALO - ahora
 
 
 def justo_antes(url):
@@ -94,9 +97,9 @@ def justo_antes(url):
     while True:
         with _cerrojo:
             ahora = time.monotonic()
-            falta = _hecho.get(h, ahora - INTERVALO) + INTERVALO - ahora
-            if falta <= 0:
+            resto = _falta(h, ahora)
+            if resto <= 0:
                 _hecho[h] = ahora
                 return
-        time.sleep(falta)
+        time.sleep(resto)
         _comprueba(h)

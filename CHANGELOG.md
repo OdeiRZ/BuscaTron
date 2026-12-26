@@ -3,6 +3,16 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.62] - 2026-12-26
+
+### Corregido (sexta revisión del código completo)
+- Chrome mira cada página que va a pedir ANTES de pedirla, también cada salto de una redirección y cada recarga: a una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…) no le llega nada. Solo se miran las páginas, no imágenes ni estilos, así que Chrome conserva su caché. Probado con un Chrome real contra un servidor del propio PC: la dirección prohibida nunca se pidió y la imagen se pidió una sola vez en dos cargas.
+- Una tienda que lleva a otra que no se consulta sale como «no se ha leído», no como caída ni «sin respuesta».
+- «Vuelve a haber stock» vuelve a avisar en las tiendas con páginas sin leer (Amazon casi siempre): lo que el listado enseñó agotado se quita, y al volver se avisa; solo se retira sin avisar lo que no salió.
+- El repaso de Amazon con más páginas solo protege lo que vino de él, no todos los avisos de Amazon.
+- El bot de Telegram solo descarta las órdenes que esperaban al arrancar BuscaTron; con BuscaTron en marcha (un corte de red, un reloj adelantado) las hace aunque lleguen tarde.
+- Chrome, cuando una página no tiene turno, atiende antes la primera de otra tienda que sí lo tenga, sin desordenar la cola ni dar vueltas cada 0,2 s, y sin tocar la cola mientras otros hilos meten páginas.
+
 ## [0.25.61] - 2026-12-26
 
 ### Corregido (quinta revisión del código completo)

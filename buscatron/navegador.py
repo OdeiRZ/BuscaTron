@@ -71,6 +71,38 @@ def _contenido(pag):
     return pag.content()
 
 
+def _vigila(ctx, pag):
+    """Cada documento que la pestaña va a pedir (la página, cada salto de una redirección, una recarga, un iframe) pasa por
+    aquí ANTES de salir: a una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…) no se le pide nada. Solo los
+    documentos: imágenes, estilos y scripts no se tocan y Chrome conserva su caché (ctx.route, de Playwright, la quitaba)."""
+    s = ctx.new_cdp_session(pag)
+
+    def pausada(ev):
+        try:
+            ritmo.comprueba_url(ev["request"]["url"])
+            sigue = True
+        except Exception:           # noqa: BLE001  (también si la lista no se puede leer: nada)
+            sigue = False
+        try:
+            if sigue:
+                s.send("Fetch.continueRequest", {"requestId": ev["requestId"]})
+            else:
+                s.send("Fetch.failRequest", {"requestId": ev["requestId"], "errorReason": "BlockedByClient"})
+        except Exception:           # noqa: BLE001  (la pestaña ya no existe)
+            pass
+    s.on("Fetch.requestPaused", pausada)
+    s.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}]})
+
+
+def _pestana(ctx, pag=None):
+    pag = pag or ctx.new_page()
+    try:
+        _vigila(ctx, pag)
+    except Exception as e:          # noqa: BLE001  (sin vigilante queda la comprobación de adónde acabó cada página)
+        print(f"Chrome: no se pudo vigilar sus navegaciones ({str(e)[:80]})")
+    return pag
+
+
 class _Hilo(threading.Thread):
     def __init__(self, visible):
         super().__init__(daemon=True, name="navegador")
@@ -92,7 +124,7 @@ class _Hilo(threading.Thread):
                         if intento == 3:
                             raise
                         time.sleep(4)
-                pag = ctx.pages[0] if ctx.pages else ctx.new_page()
+                pag = _pestana(ctx, ctx.pages[0] if ctx.pages else None)
                 self.listo.set()
                 while True:
                     url, sal, espera, empieza = self.cola.get()
@@ -100,10 +132,17 @@ class _Hilo(threading.Thread):
                         break
                     if getattr(empieza, "cancelada", False):
                         continue            # quien la pidió ya se cansó de esperar: abrirla ahora sería una petición fuera de ritmo
-                    if ritmo.falta(url) > 0 and not self.cola.empty() and all(i[0] for i in list(self.cola.queue)):
-                        self.cola.put((url, sal, espera, empieza))     # su tienda aún no tiene turno: antes, las de otras
-                        time.sleep(0.2)
-                        continue
+                    if ritmo.falta(url) > 0:        # su tienda aún no tiene turno: antes, la primera de otra que ya lo tenga
+                        with self.cola.mutex:       # (la cola, cogida: otros hilos están metiendo páginas)
+                            q = self.cola.queue
+                            for j, otro in enumerate(q):
+                                if otro[0] is None:
+                                    break           # lo de detrás del cierre no se adelanta
+                                if not getattr(otro[3], "cancelada", False) and ritmo.falta(otro[0]) == 0:
+                                    del q[j]
+                                    q.appendleft((url, sal, espera, empieza))     # la suya, la primera para después
+                                    url, sal, espera, empieza = otro
+                                    break
                     empieza.set()
                     try:
                         ritmo.justo_antes(url)      # el turno, al abrirla de verdad (no al entrar en la cola)
@@ -144,6 +183,8 @@ class _Hilo(threading.Thread):
                         ritmo.comprueba_url(pag.url)      # también tras una recarga de su pantalla de carga
                         sal.put((estado, contenido))
                     except Exception as e:
+                        if "ERR_BLOCKED_BY_CLIENT" in str(e):      # el vigilante paró la petición a una tienda que no se consulta
+                            e = ritmo.Prohibida("lleva a una tienda que BuscaTron no consulta")
                         sal.put(e)
                         # Una página pesada puede colgar la pestaña («Page crashed»): sin abrir otra, todas las tiendas
                         # siguientes fallaban con la pestaña muerta.
@@ -152,7 +193,7 @@ class _Hilo(threading.Thread):
                                 pag.close()
                             except Exception:
                                 pass
-                            pag = ctx.new_page()
+                            pag = _pestana(ctx)
                     try:                        # la tienda no se queda abierta (su JavaScript seguiría pidiendo cosas horas)
                         pag.goto("about:blank", timeout=5000)
                     except Exception:           # noqa: BLE001

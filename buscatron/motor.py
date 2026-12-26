@@ -13,7 +13,8 @@ DESAFIO = "pide demostrar que eres humano (captcha). Para resolverlo tú, activa
 ESPERA_CAPTCHA = "no se ha consultado: pidió captcha hace poco y las revisiones automáticas esperan unas horas (tus búsquedas sí la consultan)"
 NO_CONSULTADA = "no se ha consultado esta vez (no se pudo leer tu lista de tiendas); se consultará en la próxima búsqueda"
 COLA_NAVEGADOR = "no se ha consultado esta vez: el navegador de BuscaTron iba con retraso; se consultará en la próxima"
-NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR)     # no es cosa de la tienda: ni caída ni consulta suya
+PROHIBIDA = "no se ha leído: es (o lleva a) una tienda que BuscaTron no consulta (te bloqueó o es «solo enlace»)"
+NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR, PROHIBIDA)     # no es cosa de la tienda: ni caída ni consulta suya
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
 MIN_HISTORIAL = 3
 PAUSA = 0.6                 # segundos entre dos peticiones seguidas a la misma tienda (para no parecer un ataque)
@@ -235,9 +236,15 @@ def solo_juego(tienda, titulo, consulta):
     return not (tienda in cfg.GENERALISTAS and exige_juego(consulta) and not JUEGO.search(extract.normaliza(titulo)))
 
 
+def _marcas_a_cero():
+    """Las marcas de una consulta a una tienda (rechazo, a medias, cortada, repaso cortado) empiezan a cero: nada heredado
+    de la tienda anterior que se consultó en este hilo. Un solo sitio, para que no se quede ninguna sin poner a cero."""
+    _hilo_rechazo.hubo = _hilo_rechazo.parcial = _hilo_rechazo.cortado = _hilo_rechazo.repaso_cortado = False
+
+
 def _tienda(t, consulta, nav=None, paginas=1):
     """La tienda y, si tiene búsqueda de repaso (cfg.REPASO: Amazon en todas sus secciones), lo que esta añada."""
-    _hilo_rechazo.hubo = _hilo_rechazo.parcial = _hilo_rechazo.cortado = False    # nada heredado de la tienda anterior
+    _marcas_a_cero()
     h, items, err = _tienda_base(t, consulta, nav, paginas)
     repaso = cfg.REPASO.get(h)
     # solo si la búsqueda principal se consultó y respondió (ni tras un rechazo de esta consulta)
@@ -273,9 +280,12 @@ def _repaso(t, plantilla, consulta, nav):
         items, sig = extract.analiza(html, url, consulta)
     except Exception:                               # una página rara no tira la búsqueda entera
         return None
-    if sig:                  # hay más páginas que no se leen: lo que no salga puede estar en ellas
-        _hilo_rechazo.cortado = True
-    return [x for x in items if JUEGO.search(extract.normaliza(x["titulo"]))]
+    if sig:                  # hay más páginas que no se leen: lo que solo sale aquí puede estar en ellas
+        _hilo_rechazo.repaso_cortado = True
+    juegos = [x for x in items if JUEGO.search(extract.normaliza(x["titulo"]))]
+    for x in juegos:
+        x["repaso"] = True
+    return juegos
 
 
 def _tienda_base(t, consulta, nav=None, paginas=1):
@@ -292,6 +302,8 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
         return h, [], DESAFIO
     except ritmo.SinLista:
         return h, [], NO_CONSULTADA
+    except ritmo.Prohibida:                 # una redirección a una tienda que no se consulta: no se siguió
+        return h, [], PROHIBIDA
     except Exception as e:
         if any(k in str(e) for k in ("navegador tenía demasiadas páginas", "navegador se ha cerrado", "has been closed")):
             return h, [], COLA_NAVEGADOR          # el Chrome de BuscaTron (su cola o un cierre), no la tienda
@@ -320,7 +332,7 @@ def _apunta_captcha(h, ts):
 
 def _tienda_viva(t, consulta, nav, paginas, estados):
     h = t["host"]
-    _hilo_rechazo.hubo = _hilo_rechazo.parcial = _hilo_rechazo.cortado = False
+    _marcas_a_cero()           # también aquí: quien la llame directamente no hereda marcas
     r = _tienda_consulta(t, consulta, nav, paginas, estados)
     if es_rechazo(r[2]):                                     # responde, pero rechazándote: no insistir
         registra_rechazo(h, r[2])
@@ -1103,9 +1115,10 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
 
     parciales = set()                 # tiendas leídas a medias (una página o el repaso fallaron): sus avisos no se tocan
     cortadas = set()                  # tiendas con páginas sin leer: lo que no salió puede estar en ellas
+    repasos_cortados = set()          # …o con un repaso que tenía más páginas (solo para lo que vino del repaso)
 
     def apunta(r):
-        for conjunto, k in ((parciales, "parcial"), (cortadas, "cortado")):
+        for conjunto, k in ((parciales, "parcial"), (cortadas, "cortado"), (repasos_cortados, "repaso_cortado")):
             conjunto.discard(r[0])
             if getattr(_hilo_rechazo, k, False):
                 conjunto.add(r[0])
@@ -1147,7 +1160,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
                 res.append(x)
                 kept += 1
         informe[host] = {"encontrados": kept, "error": err if not kept else None, "brutos": len(items), "error_tienda": err,
-                         "parcial": host in parciales, "cortado": host in cortadas,
+                         "parcial": host in parciales, "cortado": host in cortadas, "repaso_cortado": host in repasos_cortados,
                          "caida": es_caida(err) and not kept}
     for t in manuales:
         enlace = cfg.url_busqueda(t["plantilla"], consulta) if t.get("plantilla") else f"https://{t['host']}/"

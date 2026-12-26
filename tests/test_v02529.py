@@ -1450,12 +1450,16 @@ class CuartaRevisionCompleta26(RevisionIndependiente):
 class QuintaRevisionCompleta26(RevisionIndependiente):
     """v0.25.61: quinta revisión del código completo del 26/12."""
 
-    def test_el_repaso_con_mas_paginas_deja_el_listado_cortado(self):
-        motor._hilo_rechazo.cortado = False
+    def test_el_repaso_con_mas_paginas_queda_cortado(self):
+        # v0.25.62: solo el repaso (protege lo que vino de él), no todo el listado de la tienda
+        motor._hilo_rechazo.cortado = motor._hilo_rechazo.repaso_cortado = False
+        juego = {"titulo": "Eternal Decks juego de mesa", "url": "https://www.amazon.es/dp/X", "precio": 30}
         with mock.patch.object(motor.fetch, "get", return_value=(200, "<html></html>")), mock.patch.object(motor.time, "sleep"), \
-             mock.patch.object(motor.extract, "analiza", return_value=([], "https://www.amazon.es/s?k=x&page=2")):
-            self.assertEqual(motor._repaso({"host": "www.amazon.es"}, "https://www.amazon.es/s?k={q}", "x", None), [])
-        self.assertTrue(motor._hilo_rechazo.cortado)
+             mock.patch.object(motor.extract, "analiza", return_value=([juego], "https://www.amazon.es/s?k=x&page=2")):
+            r = motor._repaso({"host": "www.amazon.es"}, "https://www.amazon.es/s?k={q}", "x", None)
+        self.assertTrue(motor._hilo_rechazo.repaso_cortado)
+        self.assertFalse(motor._hilo_rechazo.cortado)
+        self.assertTrue(r[0]["repaso"])
 
     def test_las_marcas_no_se_heredan_de_la_tienda_anterior(self):
         motor._hilo_rechazo.parcial = motor._hilo_rechazo.cortado = True
@@ -1553,6 +1557,80 @@ class QuintaRevisionCompleta26(RevisionIndependiente):
         with mock.patch.object(navegador, "_hilo", None), mock.patch.object(navegador, "_Hilo", lambda v: next(hilos)), \
              mock.patch.object(navegador.ritmo, "espera"):
             self.assertEqual(navegador.get("https://a.es/f", visible=True)[0], 200)
+
+
+class SextaRevisionCompleta26(RevisionIndependiente):
+    """v0.25.62: sexta revisión del código completo del 26/12."""
+
+    def _filas(self):
+        with bd.conecta() as c:
+            return [dict(r) for r in c.execute("SELECT url, oculto FROM avisos ORDER BY id")]
+
+    def test_lo_que_salio_agotado_en_un_listado_cortado_se_quita_y_al_volver_avisa(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        with bd.conecta() as c:                           # el listado lo enseñó agotado (y la vigilada no quiere agotados)
+            c.execute("INSERT INTO precios(ts,consulta,tienda,titulo,url,precio,agotado,seg_id,preventa) VALUES(?,'x','a.es','X','u',30,1,?,0)",
+                      (ahora, sid))
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None, "cortado": True}}, ahora - 5)
+        self.assertEqual(self._filas(), [])               # se quita: al volver con stock, es noticia
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None, "cortado": True}}, ahora + 5)
+        self.assertEqual(self._filas()[0]["oculto"], 2)   # no salió (quizá en una página sin leer): solo se retira
+
+    def test_el_repaso_cortado_solo_protege_lo_que_vino_del_repaso(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        with bd.conecta() as c:
+            for url, repaso in (("de-repaso", 1), ("del-listado", 0)):
+                c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo,repaso) VALUES(?,?,'a.es',?,?,30,'m',?)",
+                          (sid, ahora - 3600, url, url, repaso))
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None, "repaso_cortado": True}}, ahora)
+        self.assertEqual(self._filas(), [{"url": "de-repaso", "oculto": 2}])
+
+    def test_el_vigilante_de_chrome_para_lo_prohibido_antes_de_pedirlo(self):
+        from buscatron import navegador, ritmo
+        sesion, enviado = mock.Mock(), []
+        sesion.send.side_effect = lambda metodo, datos=None: enviado.append((metodo, datos))
+        ctx = mock.Mock()
+        ctx.new_cdp_session.return_value = sesion
+        navegador._vigila(ctx, mock.Mock())
+        self.assertEqual(enviado[0][1]["patterns"][0]["resourceType"], "Document")      # solo documentos: la caché sigue
+        pausada = sesion.on.call_args[0][1]
+        with mock.patch.object(ritmo, "comprueba_url", side_effect=lambda u: (_ for _ in ()).throw(ritmo.Prohibida("x")) if "mal" in u else None):
+            pausada({"requestId": "1", "request": {"url": "https://mal.es/"}})
+            pausada({"requestId": "2", "request": {"url": "https://bien.es/"}})
+        self.assertEqual([m for m, _ in enviado[1:]], ["Fetch.failRequest", "Fetch.continueRequest"])
+
+    def test_una_redireccion_prohibida_no_es_una_caida(self):
+        from buscatron import ritmo
+        motor._caidas.clear()
+        with mock.patch.object(motor, "_tienda_viva", side_effect=ritmo.Prohibida("lleva a una tienda que BuscaTron no consulta")):
+            h, items, err = motor._tienda_base({"host": "t.es"}, "x")
+        self.assertEqual(err, motor.PROHIBIDA)
+        self.assertFalse(motor.es_caida(err))
+        self.assertEqual(motor.caida_hasta("t.es"), 0)
+
+    def test_con_buscatron_en_marcha_una_orden_que_llega_tarde_si_se_hace(self):
+        from buscatron import telegram_bot
+        viejo = {"update_id": 1, "message": {"chat": {"id": 5}, "date": time.time() - 3600, "text": "/vigiladas"}}
+        tandas, hechas = iter([[], [viejo]]), []
+
+        def api(token, metodo, datos=None, timeout=20):
+            if metodo == "getUpdates":
+                try:
+                    return {"result": next(tandas)}
+                except StopIteration:
+                    raise SystemExit
+            return {}
+        with mock.patch.object(telegram_bot.ajustes, "carga", lambda: {"telegram_token": "k", "telegram_chat": "5"}), \
+             mock.patch.object(telegram_bot, "_api", api), mock.patch.object(telegram_bot, "atiende", hechas.append), \
+             mock.patch.object(telegram_bot.threading, "Thread", lambda target, args, daemon: mock.Mock(start=lambda: target(*args))):
+            with self.assertRaises(SystemExit):
+                telegram_bot._bucle()
+        self.assertEqual(hechas, ["/vigiladas"])          # no era de antes de arrancar (p. ej. un corte de red): se hace
+        telegram_bot.ultimo_chat = telegram_bot.escuchando = None
 
 
 if __name__ == "__main__":

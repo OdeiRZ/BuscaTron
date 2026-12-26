@@ -120,7 +120,7 @@ def atiende(texto):
 
 def _bucle():
     global ultimo_chat, escuchando
-    offset, menu_puesto = None, None
+    offset, menu_puesto, primera = None, None, True
     while True:
         try:
             a = ajustes.carga()
@@ -130,10 +130,11 @@ def _bucle():
                 continue
             if menu_puesto != token:                     # el menú «/» de Telegram con las órdenes
                 _api(token, "setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in ORDENES])})
-                menu_puesto, offset = token, None        # otro bot: su numeración de mensajes empieza de nuevo
+                menu_puesto, offset, primera = token, None, True     # otro bot: su numeración de mensajes empieza de nuevo
+            recien = primera                            # la primera lectura trae lo escrito con BuscaTron apagado
             datos = {"timeout": 50, **({"offset": offset} if offset else {})}
             r = _api(token, "getUpdates", datos, timeout=65)
-            escuchando = token
+            escuchando, primera = token, False
         except Exception:
             time.sleep(15)
             continue
@@ -152,7 +153,7 @@ def _bucle():
                 continue                                  # solo obedece a tu chat (y un desconocido nunca pasa por «Detectar chat»)
             ultimo_chat = chat
             texto = m.get("text", "")
-            if time.time() - cuando > ORDEN_CADUCA:       # escrita con BuscaTron apagado: no se hace horas después
+            if recien and time.time() - cuando > ORDEN_CADUCA:     # escrita con BuscaTron apagado: no se hace horas después
                 if texto.startswith("/"):
                     threading.Thread(target=_protegido_aviso, args=(texto, time.time() - cuando), daemon=True).start()
                 continue
@@ -161,14 +162,10 @@ def _bucle():
 
 def _protegido_aviso(texto, hace):
     try:
-        responde(f"No hago «{texto[:40]}»: me lo escribiste hace {_cuanto(hace)}, con BuscaTron apagado. "
+        responde(f"No hago «{texto[:40]}»: me lo escribiste hace {motor._cuando(hace)}, con BuscaTron apagado. "
                  "Vuelve a enviarlo si aún lo quieres.")
     except Exception:
         pass
-
-
-def _cuanto(s):
-    return f"{int(s // 3600)} h" if s >= 3600 else f"{max(1, int(s // 60))} min"
 
 
 def _protegido(texto):

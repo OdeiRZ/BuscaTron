@@ -190,16 +190,18 @@ def vacia_avisos():
         c.execute("UPDATE avisos SET oculto=1")
 
 
-def limpia_avisos(seg_id, res, informe):
+def limpia_avisos(seg_id, res, informe, desde=None):
     """Retira los avisos de ofertas que ya no salen. Solo se tocan los de tiendas que han respondido en esta revisión: un
     fallo de red no borra nada. Si la tienda enseñó su listado entero y ya no está, se quita (si vuelve, es noticia y se
     avisa). Si su listado tenía más páginas que no se leyeron (el límite de páginas, una tienda en «suave»), puede estar en
     una de ellas: solo deja de verse (oculto=2), recordando a qué precio te llegó, y si vuelve igual o más caro reaparece
-    sin mandártelo otra vez. Los que siguen se ponen al día en _registra_avisos, después de leer las fichas y con las
-    mismas reglas con las que se crean."""
+    sin mandártelo otra vez. Pero si salió y no pasa (p. ej. agotado; lo dicen los precios apuntados desde `desde`, el
+    comienzo de esta revisión), sí se quita: al volver, es noticia. Los que siguen se ponen al día en _registra_avisos,
+    después de leer las fichas y con las mismas reglas con las que se crean."""
     vivas = {x["url"] for x in res}
     nombres = {(x.get("tienda"), x.get("titulo")) for x in res}     # el mismo producto con otro enlace (su ficha o el listado)
     cortadas = {h for h, i in informe.items() if i.get("cortado")}
+    repasos_cortados = {h for h, i in informe.items() if i.get("repaso_cortado")}
     sin_respuesta = {h for h, i in informe.items() if i.get("caida") or i.get("parcial")       # a medias: tampoco se sabe
                      or i.get("error") in motor.NO_CONSULTADAS}
     abierta_fallida = bool(informe.get("Búsqueda abierta", {}).get("caida"))
@@ -207,7 +209,10 @@ def limpia_avisos(seg_id, res, informe):
     mias = {t["host"] for t in lista}
     manuales = {t["host"] for t in lista if t.get("manual") or motor.cfg.nunca(t["host"])}
     with bd.conecta() as c:
-        for r in c.execute("SELECT id, url, tienda, titulo, oculto, ts FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
+        vistos = [] if desde is None else c.execute("SELECT url, tienda, titulo FROM precios WHERE seg_id=? AND ts>=?",
+                                                    (seg_id, desde)).fetchall()
+        v_urls, v_nombres = {v["url"] for v in vistos}, {(v["tienda"], v["titulo"]) for v in vistos}
+        for r in c.execute("SELECT id, url, tienda, titulo, oculto, ts, repaso FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
             if r["tienda"] in informe:
                 intocable = r["tienda"] in sin_respuesta
             elif r["tienda"] in mias:  # tienda tuya que no se consultó (bloqueada o desactivada): no se sabe nada nuevo
@@ -218,7 +223,9 @@ def limpia_avisos(seg_id, res, informe):
                 intocable = True       # «solo enlace»: si ya no está, es que caducó lo pegado, no que haya cambiado
             if r["url"] in vivas or (r["tienda"], r["titulo"]) in nombres or intocable:
                 continue
-            if r["tienda"] not in cortadas or time.time() - (r["ts"] or 0) >= REAVISO_DIAS * 86400:
+            cortada = r["tienda"] in cortadas or (r["repaso"] and r["tienda"] in repasos_cortados)
+            salio = r["url"] in v_urls or (r["tienda"], r["titulo"]) in v_nombres       # salió, pero no pasa (agotado…)
+            if salio or not cortada or time.time() - (r["ts"] or 0) >= REAVISO_DIAS * 86400:
                 c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))     # ya no está (o ya no decide nada: pasó un mes)
             elif r["oculto"] == 0:
                 c.execute("UPDATE avisos SET oculto=2 WHERE id=?", (r["id"],))
@@ -376,8 +383,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
                 c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
             elif (sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005 or previo["oculto"]
                   or previo["url"] != x["url"]):      # un retirado que vuelve reaparece (sin mandarse: ya te llegó)
-                c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?), url=?, oculto=0 WHERE id=?",
-                          (x["precio"], sigue, previo["precio"], x["url"], previo["id"]))
+                c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?), url=?, oculto=0, repaso=? WHERE id=?",
+                          (x["precio"], sigue, previo["precio"], x["url"], int(bool(x.get("repaso"))), previo["id"]))
             if previo["pendiente"] and sigue:     # no se pudo enviar: se reintenta ESE aviso (no es uno nuevo)
                 if _se_envia(canales, x):
                     nuevos.append({**x, "motivo": sigue, "_aviso_id": previo["id"], "_reenvio": True})
@@ -385,8 +392,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
                     c.execute("UPDATE avisos SET pendiente=0 WHERE id=?", (previo["id"],))
                 continue
         if real and motivo and _apunta_aviso(c, seg["id"], x, ts):
-            cur = c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado) VALUES(?,?,?,?,?,?,?,?)",
-                            (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"]))
+            cur = c.execute("INSERT INTO avisos(ts,seg_id,titulo,tienda,url,precio,motivo,avisado,repaso) VALUES(?,?,?,?,?,?,?,?,?)",
+                            (ts, seg["id"], x["titulo"], x["tienda"], x["url"], x["precio"], motivo, x["precio"], int(bool(x.get("repaso")))))
             nuevos.append({**x, "motivo": motivo, "_aviso_id": cur.lastrowid})
     return nuevos
 
@@ -488,7 +495,7 @@ def _revisa(seg_id, enviar, automatica=False):
                                     **{k: v for k, v in opciones_de(seg).items() if k not in NO_SON_DE_BUSQUEDA})
         opc = opciones_de(seg)
         res = [x for x in res if tipo_vale(opc, x["titulo"])]
-        limpia_avisos(seg_id, res, informe)
+        limpia_avisos(seg_id, res, informe, ts)
         modo = motor.modo_idioma(bool(seg["castellano"]), opc.get("idioma"))
         # Antes de avisar se mira la ficha de cada candidato: el listado no siempre dice si está agotado, si es una
         # preventa o en qué idioma está (Amazon traduce sus títulos).
