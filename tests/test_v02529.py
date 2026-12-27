@@ -1782,5 +1782,33 @@ class OctavaRevisionCompleta27(RevisionIndependiente):
         motor._sin_chrome.clear()
 
 
+class NovenaRevision27(RevisionIndependiente):
+    """v0.25.65: novena revisión (lo cambiado en la v0.25.64)."""
+
+    def test_una_generica_que_repite_lo_que_buscas_es_su_buscador(self):
+        pedidas = []
+
+        def get(u):
+            pedidas.append(u)
+            if u.endswith("/"):
+                return 200, "<html>portada</html>"
+            return (200, '<html><input name="q" value="vantage">Sin resultados</html>') if len(pedidas) == 2 else (404, "")
+        with mock.patch.object(motor.descubre, "plantilla", lambda html, base: None), mock.patch.object(motor.time, "sleep"):
+            items, err = motor._intenta({"host": "t.es"}, "vantage", get)
+        self.assertTrue(err.startswith(motor.SIN_COINCIDENCIAS))      # responde bien: no tiene ese juego
+
+    def test_un_fallo_pasajero_de_chrome_no_lo_aparta_tres_dias(self):
+        motor._sin_chrome.clear()
+
+        def intenta(t, consulta, get, *a):
+            if get is motor.fetch.get:
+                return [], "no encuentra la página de búsqueda (error 404)"
+            return [], "su web no responde bien (error 500)"
+        with mock.patch.object(motor, "_intenta", intenta):
+            motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
+        self.assertNotIn("t.es", motor._sin_chrome)
+        motor._sin_chrome.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

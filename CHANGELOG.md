@@ -3,6 +3,16 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.65] - 2026-12-27
+
+### Corregido (novena revisión: lo cambiado en la v0.25.64)
+- Índice de Ajustes: «Telegram» y «Correo» no llevaban a ninguna parte (compartían id con las casillas del formulario de vigilar). Probados ahora todos los botones del índice.
+- Si sales de Ajustes con cambios sin guardar y vuelves, siguen ahí con su barra (antes se recargaban y se perdían, justo lo que la barra quería evitar).
+- Estado de las tiendas: la lista de tiendas se pone al día al abrirlo (una tienda que te bloquea con la página abierta salía en ningún grupo); una tienda que falla no sale como «responde bien» aunque lleve pocas consultas; lo que pide atención sale abierto salvo que lo cierres tú.
+- El número de avisos nuevos del título de la pestaña ya no se borra con la pestaña en segundo plano (que es cuando sirve).
+- El foco se queda en la hoja (historial, referencia) cuando termina de cargar.
+- La pausa de 3 días con Chrome de una tienda sin buscador solo se pone si Chrome también recibe un 404 (no por un 500 pasajero). Una dirección genérica que responde sin productos pero repite lo que buscabas cuenta como su buscador: «no tiene nada», no «no encuentra la página».
+
 ## [0.25.64] - 2026-12-27
 
 ### Mejorado (interfaz y uso, probado en una copia aparte con tus datos y sin red, en móvil y PC, claro y oscuro)

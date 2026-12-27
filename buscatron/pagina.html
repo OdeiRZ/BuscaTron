@@ -503,7 +503,7 @@ body:has(#a-pend:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-b
 <section id="t-avisos" class="oculto"><div id="av-lista"></div></section>
 
 <section id="t-ajustes" class="oculto">
-  <nav class="indice" aria-label="Secciones de Ajustes"><button type="button" class="chip" data-sec="c-servicio">Servicio</button><button type="button" class="chip" data-sec="c-tiendas">Tiendas</button><button type="button" class="chip" data-sec="c-telegram">Telegram</button><button type="button" class="chip" data-sec="c-correo">Correo</button><button type="button" class="chip" data-sec="c-busquedas">Búsquedas</button><button type="button" class="chip" data-sec="c-estado">Estado</button><button type="button" class="chip" data-sec="c-ocultos">Ocultos</button><button type="button" class="chip" data-sec="c-objetivos">Objetivos</button><button type="button" class="chip" data-sec="c-arranque">Arranque</button><button type="button" class="chip" data-sec="c-movil">Móvil</button><button type="button" class="chip" data-sec="c-internet">Internet</button><button type="button" class="chip" data-sec="c-navegador">Navegador</button></nav>
+  <nav class="indice" aria-label="Secciones de Ajustes"><button type="button" class="chip" data-sec="c-servicio">Servicio</button><button type="button" class="chip" data-sec="c-tiendas">Tiendas</button><button type="button" class="chip" data-sec="aj-telegram">Telegram</button><button type="button" class="chip" data-sec="aj-correo">Correo</button><button type="button" class="chip" data-sec="c-busquedas">Búsquedas</button><button type="button" class="chip" data-sec="c-estado">Estado</button><button type="button" class="chip" data-sec="c-ocultos">Ocultos</button><button type="button" class="chip" data-sec="c-objetivos">Objetivos</button><button type="button" class="chip" data-sec="c-arranque">Arranque</button><button type="button" class="chip" data-sec="c-movil">Móvil</button><button type="button" class="chip" data-sec="c-internet">Internet</button><button type="button" class="chip" data-sec="c-navegador">Navegador</button></nav>
   <div class="card" id="c-servicio">
     <h2>🔧 Servicio</h2>
     <p class="ayuda" style="margin-top:0" id="srv-info">Cargando…</p>
@@ -532,7 +532,7 @@ body:has(#a-pend:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-b
         <div id="gestion"></div>
       </details>
   </div>
-  <div class="card" id="c-telegram">
+  <div class="card" id="aj-telegram">
     <h2>✈️ Telegram</h2>
     <p class="ayuda" style="margin-top:0">Crea un bot con @BotFather, pega su token, escríbele cualquier mensaje y pulsa «Detectar chat».</p>
     <div class="grid">
@@ -542,7 +542,7 @@ body:has(#a-pend:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-b
     <div class="acciones"><button type="button" class="sec" id="a-det">Detectar chat</button><button type="button" class="sec" id="a-prueba-tg">Enviar prueba</button></div>
     <p class="ayuda">También puedes escribirle al bot: <b>/buscar civil war</b> te manda los 5 productos más baratos; <b>/vigiladas</b>, tus búsquedas vigiladas; <b>/revisar</b>, las revisa ahora. Solo responde a tu chat, con BuscaTron abierto en el ordenador.</p>
   </div>
-  <div class="card" id="c-correo">
+  <div class="card" id="aj-correo">
     <h2>✉️ Correo (SMTP)</h2>
     <div class="grid">
       <div><label for="a-srv">Servidor</label><input type="text" id="a-srv" placeholder="smtp.gmail.com" autocapitalize="none"></div>
@@ -654,7 +654,9 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>ir(b.dataset.t
 // Las hojas (historial de precios, pegar resultados) también: «atrás» las cierra.
 const hojaAbierta=()=>['hist','pegar','ref'].find(id=>$(id).classList.contains('v'));   // la de encima primero
 function abreHoja(id){history.pushState({t:tabActual,hoja:id},'',location.hash||'#'+tabActual);$(id).classList.add('v');
-  setTimeout(()=>{const h=$(id);if(!h.contains(document.activeElement)){const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}},60);}   // una entrada por hoja: «atrás» cierra la de encima
+  setTimeout(()=>enfocaHoja(id),60);}
+function enfocaHoja(id){const h=$(id),a=document.activeElement;
+  if(!h.classList.contains('v')||(a&&a!==document.body&&h.contains(a)))return;const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}   // una entrada por hoja: «atrás» cierra la de encima
 function cierraHoja(id){if(!$(id).classList.contains('v'))return;$(id).classList.remove('v');if(history.state&&history.state.hoja)history.back();}
 addEventListener('popstate',e=>{const h=hojaAbierta();if(h){$(h).classList.remove('v');return;}
   const t=(location.hash||'#buscar').slice(1);if(t!==tabActual)ir(t,false);});
@@ -1149,7 +1151,7 @@ async function abreRef(ambito,estado){if(ambito)refAmbito=ambito;if(estado)refEs
   if(yo!==refPedido)return;
   try{pintaRef(l,cab);}catch(e){    // nunca «Preparando el resumen…» para siempre: se cuenta qué pasó
     $('hoja3').innerHTML=cab+`<p class="err">No se pudo mostrar el resumen (${esc(e.message)}). Recarga la página con Ctrl+F5 (puede que esta pestaña sea de una versión anterior); si sigue igual, reinicia BuscaTron (🆕 arriba o Ajustes → Servicio).</p>`;}
-  $('hoja3').querySelector('.cierra').onclick=()=>cierraHoja('ref');
+  $('hoja3').querySelector('.cierra').onclick=()=>cierraHoja('ref');enfocaHoja('ref');
   $('hoja3').querySelectorAll('[data-ramb]').forEach(b=>b.onclick=()=>abreRef(b.dataset.ramb));
   const anade=async()=>{const v=$('ref-extra').value.trim();if(!v)return;$('ref-extra-ok').disabled=true;
     const sel=$('ref-extra-prod'),clave=sel.value,tit=clave?sel.selectedOptions[0].dataset.t:'';
@@ -1278,7 +1280,7 @@ async function abreHist(url,titulo,tienda,grupo,todas=true,seg=null){
     ${p.length?graficaSVG(p):'<div class="vacio-msg">Todavía no hay precios guardados de este producto.</div>'}
     <p class="ayuda">${p.length<2?'Solo hay un precio guardado. Se añade uno cada vez que lo buscas o se revisa una búsqueda vigilada.':porProducto?'Cada punto es el precio más barato (nuevo y con stock) que encontraron tus búsquedas en esa hora, en la tienda que fuera.':'Cada punto es una vez que lo buscaste o se revisó una búsqueda vigilada.'}</p>
     <div class="acciones"><a style="flex:1 1 140px;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;text-decoration:none;font-weight:600;background:var(--ac2);color:var(--ac)" href="${esc(url)}" target="_blank" rel="noopener">Abrir en la tienda ↗</a></div>`;
-  $('hoja').querySelector('.cierra').onclick=cierraHist;
+  $('hoja').querySelector('.cierra').onclick=cierraHist;enfocaHoja('hist');
   if($('hist-cambia'))$('hist-cambia').onclick=()=>abreHist(url,titulo,tienda,grupo,!porProducto,seg);}
 
 /* seguimiento */
@@ -1479,7 +1481,7 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
   if(Array.isArray(vig))segs=vig;
   if(vistosAntes===null)vistosAntes=await vistos(0).catch(()=>0);
   if(document.visibilityState==='visible'&&tabActual==='avisos')vistos(todos.length?Math.max(...todos.map(a=>a.id)):0).catch(()=>{});   // solo si lo estás mirando
-  $('nav-av').textContent='';ponTitulo(0);
+  $('nav-av').textContent='';if(document.visibilityState==='visible')ponTitulo(0);
   // Un producto, una tarjeta: las variantes de nombre del mismo juego (vienen agrupadas del servidor) van juntas, con la más
   // barata delante; de cada enlace solo cuenta su aviso más reciente (el de antes, si bajó de precio, ya no vale).
   const ultimoPorEnlace=new Map();for(const a of todos){const k=a.seg_id+'|'+a.url;if(!ultimoPorEnlace.has(k))ultimoPorEnlace.set(k,a);}   // vienen del más reciente
@@ -1551,17 +1553,23 @@ $('srv-reiniciar').onclick=()=>saleSrv('reiniciar');$('srv-cerrar').onclick=()=>
 setInterval(()=>{if(document.visibilityState==='visible')cargaServicio();},60000);
 
 /* ajustes */
-async function cargaAjustes(){cargaServicio();const a=await api('ajustes');$('a-token').value=a.telegram_token;$('a-chat').value=a.telegram_chat;$('a-clave').value=a.busqueda_clave||'';
-  $('a-srv').value=a.smtp_servidor;$('a-pto').value=a.smtp_puerto;$('a-usr').value=a.smtp_usuario;$('a-clv').value=a.smtp_clave;$('a-dst').value=a.correo_destino;
-  $('a-nav').checked=!!a.usar_navegador;$('a-navvis').checked=!!a.navegador_visible;$('a-nav').disabled=!a.navegador_disponible;
+async function cargaAjustes(){cargaServicio();const a=await api('ajustes');
+  const sucio=ajustesGuardados!==null&&ajustesClave()!==ajustesGuardados;     // vuelves con cambios sin guardar: no se pisan
+  if(!sucio){$('a-token').value=a.telegram_token;$('a-chat').value=a.telegram_chat;$('a-clave').value=a.busqueda_clave||'';
+    $('a-srv').value=a.smtp_servidor;$('a-pto').value=a.smtp_puerto;$('a-usr').value=a.smtp_usuario;$('a-clv').value=a.smtp_clave;$('a-dst').value=a.correo_destino;
+    $('a-nav').checked=!!a.usar_navegador;$('a-navvis').checked=!!a.navegador_visible;$('a-pin').value=a.pin;$('a-pag').value=a.paginas||3;}
+  $('a-nav').disabled=!a.navegador_disponible;
   if(!a.navegador_disponible)$('a-nav-info').textContent='No disponible: hace falta Chrome o Edge instalado y el complemento Playwright (pip install playwright).';
-  $('a-pin').value=a.pin;$('a-pag').value=a.paginas||3;ajustesGuardados=ajustesClave();pendientes();cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
-async function cargaEstado(){let l=await api('estado_tiendas',{});if(!Array.isArray(l))return;l=porNombre(l,e=>e.nombre||e.host);
+  if(!sucio)ajustesGuardados=ajustesClave();pendientes();cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
+const estadoAbierto={};      // los grupos que abriste o cerraste tú: se respeta al volver a pintarlos
+async function cargaEstado(){const [l0,ts]=await Promise.all([api('estado_tiendas',{}),api('tiendas').catch(()=>null)]);let l=l0;if(!Array.isArray(l))return;
+  if(Array.isArray(ts)){tiendas=ts;pintaT();}      // al día: una tienda puede haberte bloqueado con la página abierta
+  l=porNombre(l,e=>e.nombre||e.host);
   // Por grupos, cada uno con UNA explicación: arriba y abierto lo que pide atención; lo demás, plegado
-  const bloq=porNombre(tiendas.filter(t=>t.bloqueo),t=>nombreT(t.host)),esBloq=e=>e.bloqueada||bloq.some(t=>t.host===e.host);
-  const sinNada=e=>LEVE.test(e.ultimo_error||'');
+  const bt=h=>tiendas.find(t=>t.host===h)||{},esBloq=e=>!!(e.bloqueada||bt(e.host).bloqueo),bloq=l.filter(esBloq);
+  const mal=e=>!!e.ultimo_error&&!LEVE.test(e.ultimo_error);         // su último problema no es «no tiene nada»
   const resto=l.filter(e=>!esBloq(e)&&!e.manual);
-  const falla=resto.filter(e=>e.activa&&e.sugerir_desactivar&&!sinNada(e));
+  const falla=resto.filter(e=>e.activa&&mal(e)&&(e.sugerir_desactivar||!e.con_resultados));
   const nada=resto.filter(e=>e.activa&&!falla.includes(e)&&e.consultas&&(e.sugerir_desactivar||!e.con_resultados));
   const off=resto.filter(e=>!e.activa);
   const ok=l.filter(e=>!esBloq(e)&&!falla.includes(e)&&!nada.includes(e)&&!off.includes(e));
@@ -1570,19 +1578,18 @@ async function cargaEstado(){let l=await api('estado_tiendas',{});if(!Array.isAr
   const fila=(e,mas='')=>`<div class="est"><b>${esc(e.nombre)}</b>
     <span class="mut">${e.manual?'La miras tú: no se consulta sola':e.consultas?`${e.con_resultados} de ${e.consultas} con resultados${e.ultimo_ok?' · último '+relativo(e.ultimo_ok):''}`:'Todavía sin consultas'}${mas}${envio(e)}</span>
     ${e.manual?'':`<button type="button" class="${e.activa?'peli':'sec'} mini" data-act="${esc(e.host)}">${e.activa?'Desactivar':'Activar'}</button>`}</div>`;
-  const abiertos=$('estado-t').dataset.pintado?new Set([...document.querySelectorAll('#estado-t details[open]')].map(d=>d.id)):null;
-  const grupo=(id,tit,expl,filas,n,abierto)=>n?`<details id="${id}" ${(abiertos?abiertos.has(id):abierto)?'open':''}><summary>${tit} <span class="n">${n}</span></summary>${expl?`<p class="ayuda" style="margin:0 0 6px">${expl}</p>`:''}${filas}</details>`:'';
+  const grupo=(id,tit,expl,filas,n,abierto)=>n?`<details id="${id}" ${(id in estadoAbierto?estadoAbierto[id]:abierto)?'open':''}><summary>${tit} <span class="n">${n}</span></summary>${expl?`<p class="ayuda" style="margin:0 0 6px">${expl}</p>`:''}${filas}</details>`:'';
   const dias=(nada.find(e=>e.vuelve_dias)||{}).vuelve_dias;
   $('estado-t').innerHTML=(!bloq.length&&!falla.length?'<p class="ok">Todas tus tiendas responden bien.</p>':'')
     +grupo('est-bloq','🔒 Te han bloqueado','BuscaTron ya no les hace ninguna petición (ni para ver si vuelven). Cuando una te desbloquee y entres a su web desde casa, reactívala con su chip en «Tus tiendas».',
-      bloq.map(t=>`<div class="est"><b>${esc(nombreT(t.host))}</b><span class="mut">Desde el ${fecha(t.bloqueo.desde)}</span></div>`).join(''),bloq.length,true)
+      bloq.map(e=>`<div class="est"><b>${esc(e.nombre)}</b><span class="mut">${bt(e.host).bloqueo?'Desde el '+fecha(bt(e.host).bloqueo.desde):'Sin peticiones'}</span></div>`).join(''),bloq.length,true)
     +grupo('est-falla','⚠️ No responden','No han respondido en sus últimas consultas: conviene desactivarlas, porque ralentizan las búsquedas.',
       falla.map(e=>fila(e,e.ultimo_error?`<br><span class="err">${esc(e.ultimo_error)}</span>`:'')).join(''),falla.length,true)
     +grupo('est-nada','💤 Sin nada de lo que buscas',`Responden bien, pero no han tenido nada de lo que buscas. Desactívalas solo si no suelen tener tus juegos: acelera las búsquedas. Las revisiones ya se las saltan en las vigiladas donde no han tenido ese juego${dias?` y vuelven a mirarlo cada ${dias} días`:''}.`,
       nada.map(e=>fila(e,salta(e))).join(''),nada.length,false)
     +grupo('est-off','⏸️ Desactivadas','No se consultan. Actívalas si quieres que vuelvan a tus búsquedas.',off.map(e=>fila(e)).join(''),off.length,false)
     +grupo('est-ok','✅ Sin problemas','',ok.map(e=>fila(e)).join(''),ok.length,false);
-  $('estado-t').dataset.pintado='1';
+  document.querySelectorAll('#estado-t details').forEach(d=>d.addEventListener('toggle',()=>{estadoAbierto[d.id]=d.open;}));
   document.querySelectorAll('#estado-t [data-act]').forEach(b=>b.onclick=async()=>{const t=tiendas.find(x=>x.host===b.dataset.act);if(!t)return;
     t.activa=!t.activa;await guardaActivas(t);cargaEstado();aviso(t.activa?'Tienda activada: entra en tus búsquedas':'Tienda desactivada: ya no se consulta');});}
 async function cargaOcultos(){const r=await api('ignorar',{});const l=r.ignorados||[];

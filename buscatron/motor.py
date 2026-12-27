@@ -3,6 +3,7 @@ import concurrent.futures as cf
 import re
 import threading
 import time
+import urllib.parse
 from urllib.parse import urlparse
 
 from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, ritmo, tiendas as cfg
@@ -146,7 +147,8 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
             _apunta_envio(t["host"], html)
         if not items:
-            err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable
+            eco = consulta.strip().lower() in html.lower() or urllib.parse.quote_plus(consulta.strip()).lower() in html.lower()
+            err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable or eco     # (su portada no repetiría lo que buscas)
             continue
         t["plantilla"] = pl
         paginas_vistas, urls_vistas = {url}, {x["url"] for x in items}
@@ -388,7 +390,7 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
         return h, r, None
     if plant is None:
         t["plantilla"] = None
-    if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or sin_buscador:
+    if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or (sin_buscador and "(error 404)" in (err or "")):
         # Chrome tampoco encontró nada: la lectura directa ya bastaba. Unos días sin repetirlo con Chrome, que es uno solo
         # para todas las tiendas y con 70 la cola de páginas hacía caducar las consultas de las demás.
         _sin_chrome[h] = time.time() + SIN_CHROME_DIAS * 86400
