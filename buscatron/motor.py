@@ -3,7 +3,6 @@ import concurrent.futures as cf
 import re
 import threading
 import time
-import urllib.parse
 from urllib.parse import urlparse
 
 from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, ritmo, tiendas as cfg
@@ -130,7 +129,7 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
     urls, err = _candidatas(t, consulta, get)
     if err:
         return [], err
-    nada_fiable = False                # su buscador de verdad respondió sin ese producto
+    nada_fiable, fallo_404 = False, None     # su buscador de verdad respondió sin ese producto; una dirección que no existe
     for n, (pl, url, fiable) in enumerate(urls[:MAX_INTENTOS]):
         if n:
             time.sleep(PAUSA)
@@ -140,15 +139,17 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if st in (401, 403):
             return [], f"rechaza las consultas automáticas (error {st})"     # no se insiste con otras direcciones
         if st != 200:
+            fallo = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
+            if st == 404:
+                fallo_404 = fallo
             if not nada_fiable:            # su buscador de verdad ya dijo «nada»: el 404 de otra dirección probada no lo tapa
-                err = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
+                err = fallo
             continue
         items, sig = extract.analiza(html, url, consulta, con_estado=con_estado)
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
             _apunta_envio(t["host"], html)
         if not items:
-            eco = consulta.strip().lower() in html.lower() or urllib.parse.quote_plus(consulta.strip()).lower() in html.lower()
-            err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable or eco     # (su portada no repetiría lo que buscas)
+            err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable
             continue
         t["plantilla"] = pl
         paginas_vistas, urls_vistas = {url}, {x["url"] for x in items}
@@ -184,6 +185,8 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
             if sig and sig not in paginas_vistas:     # quedan páginas sin leer (el límite de páginas, una tienda en «suave»)
                 _hilo_rechazo.cortado = True
         return items, None
+    if err == SIN_COINCIDENCIAS and not nada_fiable and fallo_404:
+        err = fallo_404     # solo direcciones genéricas: una sin productos (quizá su portada) y otra que no existe; su buscador no se encontró
     return [], err or "no encuentro su buscador: añade la dirección de búsqueda en «Editar la lista de tiendas»"
 
 
@@ -390,7 +393,8 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
         return h, r, None
     if plant is None:
         t["plantilla"] = None
-    if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or (sin_buscador and "(error 404)" in (err or "")):
+    claro = "(error 404)" in (err or "") or (err or SIN_COINCIDENCIAS).startswith(SIN_COINCIDENCIAS)    # no un 500 o un corte
+    if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or (sin_buscador and claro):
         # Chrome tampoco encontró nada: la lectura directa ya bastaba. Unos días sin repetirlo con Chrome, que es uno solo
         # para todas las tiendas y con 70 la cola de páginas hacía caducar las consultas de las demás.
         _sin_chrome[h] = time.time() + SIN_CHROME_DIAS * 86400
@@ -994,6 +998,20 @@ def registra_estado(informe, consulta):
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 
 
+def _fallos_seguidos(filas):
+    """Consultas seguidas, de la última hacia atrás, en las que la tienda falló de verdad (no «no tiene nada»). Lo que
+    BuscaTron no llegó a preguntarle (no consultada esta vez, Chrome con retraso…) ni cuenta ni corta la racha."""
+    n = 0
+    for f in filas:
+        e = f["error"] or ""
+        if f["encontrados"] or not e or e.startswith(SIN_COINCIDENCIAS) or e.startswith("tiene productos"):
+            break
+        if e in NO_CONSULTADAS:
+            continue
+        n += 1
+    return n
+
+
 def estado_tiendas(ultimas=10):
     """Por tienda: sus últimas consultas, cuántas dieron resultados y el último fallo; sugiere desactivar las que nunca dan nada."""
     lista = {t["host"]: t for t in cfg.carga()}
@@ -1014,7 +1032,8 @@ def estado_tiendas(ultimas=10):
             envio = {"coste": t.get("envio"), "gratis_desde": t.get("envio_gratis"), "suyo": False} if manual_envio else \
                 {**(t.get("envio_auto") or {}), "suyo": True} if t.get("envio_auto") else None
             out.append({"host": h, "nombre": t.get("nombre") or h, "activa": t.get("activa", True), "manual": bool(t.get("manual")),
-                        "bloqueada": bool(t.get("bloqueo")), "salta_en": salta.get(h, []), "envio": envio,
+                        "bloqueada": bool(t.get("bloqueo")), "bloqueo_desde": (t.get("bloqueo") or {}).get("desde"),
+                        "fallos_seguidos": _fallos_seguidos(filas), "salta_en": salta.get(h, []), "envio": envio,
                         "consultas": len(filas), "con_resultados": con, "vuelve_dias": VUELVE_A_MIRAR, "ultimo_ok": ult_ok, "ultimo_error": ult_err,
                         "sugerir_desactivar": bool(t.get("activa", True) and not t.get("manual") and len(filas) >= 6 and con == 0)})
     return sorted(out, key=lambda x: (not x["sugerir_desactivar"], x["manual"], -x["con_resultados"], x["nombre"]))

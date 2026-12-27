@@ -3,6 +3,15 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.66] - 2026-12-27
+
+### Corregido (décima revisión: lo cambiado en la v0.25.65)
+- Estado de las tiendas: ya no pide ni vuelve a pintar tu lista de tiendas al abrirse (podía deshacer un chip que acababas de tocar y borrar lo que estabas escribiendo al editar una tienda). La fecha del bloqueo la da el propio estado, que viene al día.
+- «⚠️ No responden»: las tiendas que fallan dos consultas seguidas o más (aunque hace tiempo dieran resultados); un fallo suelto ya no la pone ahí, y en las demás se ve su último problema.
+- Fuera la comprobación de «la página repite lo que buscas» (se confundía con cualquier página que llevara tu búsqueda en un enlace). Con solo direcciones genéricas: si una responde sin productos y otra no existe (404), «no encuentra su buscador», sea cual sea el orden; si todas responden sin productos, «no tiene nada».
+- La pausa de 3 días con Chrome de una tienda sin buscador se pone con cualquier respuesta clara de Chrome (404 o página sin productos), nunca por un fallo pasajero.
+- El foco solo va a la hoja que está encima.
+
 ## [0.25.65] - 2026-12-27
 
 ### Corregido (novena revisión: lo cambiado en la v0.25.64)

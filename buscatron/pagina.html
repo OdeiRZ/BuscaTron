@@ -656,7 +656,7 @@ const hojaAbierta=()=>['hist','pegar','ref'].find(id=>$(id).classList.contains('
 function abreHoja(id){history.pushState({t:tabActual,hoja:id},'',location.hash||'#'+tabActual);$(id).classList.add('v');
   setTimeout(()=>enfocaHoja(id),60);}
 function enfocaHoja(id){const h=$(id),a=document.activeElement;
-  if(!h.classList.contains('v')||(a&&a!==document.body&&h.contains(a)))return;const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}   // una entrada por hoja: «atrás» cierra la de encima
+  if(hojaAbierta()!==id||(a&&a!==document.body&&h.contains(a)))return;const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}   // solo la de encima   // una entrada por hoja: «atrás» cierra la de encima
 function cierraHoja(id){if(!$(id).classList.contains('v'))return;$(id).classList.remove('v');if(history.state&&history.state.hoja)history.back();}
 addEventListener('popstate',e=>{const h=hojaAbierta();if(h){$(h).classList.remove('v');return;}
   const t=(location.hash||'#buscar').slice(1);if(t!==tabActual)ir(t,false);});
@@ -1562,14 +1562,15 @@ async function cargaAjustes(){cargaServicio();const a=await api('ajustes');
   if(!a.navegador_disponible)$('a-nav-info').textContent='No disponible: hace falta Chrome o Edge instalado y el complemento Playwright (pip install playwright).';
   if(!sucio)ajustesGuardados=ajustesClave();pendientes();cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
 const estadoAbierto={};      // los grupos que abriste o cerraste tú: se respeta al volver a pintarlos
-async function cargaEstado(){const [l0,ts]=await Promise.all([api('estado_tiendas',{}),api('tiendas').catch(()=>null)]);let l=l0;if(!Array.isArray(l))return;
-  if(Array.isArray(ts)){tiendas=ts;pintaT();}      // al día: una tienda puede haberte bloqueado con la página abierta
-  l=porNombre(l,e=>e.nombre||e.host);
+async function cargaEstado(){let l=await api('estado_tiendas',{});if(!Array.isArray(l))return;l=porNombre(l,e=>e.nombre||e.host);
   // Por grupos, cada uno con UNA explicación: arriba y abierto lo que pide atención; lo demás, plegado
+  // lo dice el servidor, al día (una tienda puede haberte bloqueado con la página abierta)
   const bt=h=>tiendas.find(t=>t.host===h)||{},esBloq=e=>!!(e.bloqueada||bt(e.host).bloqueo),bloq=l.filter(esBloq);
+  const desde=e=>e.bloqueo_desde||(bt(e.host).bloqueo||{}).desde;
   const mal=e=>!!e.ultimo_error&&!LEVE.test(e.ultimo_error);         // su último problema no es «no tiene nada»
   const resto=l.filter(e=>!esBloq(e)&&!e.manual);
-  const falla=resto.filter(e=>e.activa&&mal(e)&&(e.sugerir_desactivar||!e.con_resultados));
+  // falla de verdad: dos consultas seguidas o más (un fallo suelto no), aunque hace tiempo diera resultados
+  const falla=resto.filter(e=>e.activa&&((e.fallos_seguidos||0)>=2||(e.sugerir_desactivar&&mal(e))));
   const nada=resto.filter(e=>e.activa&&!falla.includes(e)&&e.consultas&&(e.sugerir_desactivar||!e.con_resultados));
   const off=resto.filter(e=>!e.activa);
   const ok=l.filter(e=>!esBloq(e)&&!falla.includes(e)&&!nada.includes(e)&&!off.includes(e));
@@ -1582,13 +1583,13 @@ async function cargaEstado(){const [l0,ts]=await Promise.all([api('estado_tienda
   const dias=(nada.find(e=>e.vuelve_dias)||{}).vuelve_dias;
   $('estado-t').innerHTML=(!bloq.length&&!falla.length?'<p class="ok">Todas tus tiendas responden bien.</p>':'')
     +grupo('est-bloq','🔒 Te han bloqueado','BuscaTron ya no les hace ninguna petición (ni para ver si vuelven). Cuando una te desbloquee y entres a su web desde casa, reactívala con su chip en «Tus tiendas».',
-      bloq.map(e=>`<div class="est"><b>${esc(e.nombre)}</b><span class="mut">${bt(e.host).bloqueo?'Desde el '+fecha(bt(e.host).bloqueo.desde):'Sin peticiones'}</span></div>`).join(''),bloq.length,true)
+      bloq.map(e=>`<div class="est"><b>${esc(e.nombre)}</b><span class="mut">${desde(e)?'Desde el '+fecha(desde(e)):'Sin peticiones'}</span></div>`).join(''),bloq.length,true)
     +grupo('est-falla','⚠️ No responden','No han respondido en sus últimas consultas: conviene desactivarlas, porque ralentizan las búsquedas.',
       falla.map(e=>fila(e,e.ultimo_error?`<br><span class="err">${esc(e.ultimo_error)}</span>`:'')).join(''),falla.length,true)
     +grupo('est-nada','💤 Sin nada de lo que buscas',`Responden bien, pero no han tenido nada de lo que buscas. Desactívalas solo si no suelen tener tus juegos: acelera las búsquedas. Las revisiones ya se las saltan en las vigiladas donde no han tenido ese juego${dias?` y vuelven a mirarlo cada ${dias} días`:''}.`,
-      nada.map(e=>fila(e,salta(e))).join(''),nada.length,false)
+      nada.map(e=>fila(e,salta(e)+(mal(e)?`<br>Último problema: ${esc(e.ultimo_error)}`:''))).join(''),nada.length,false)
     +grupo('est-off','⏸️ Desactivadas','No se consultan. Actívalas si quieres que vuelvan a tus búsquedas.',off.map(e=>fila(e)).join(''),off.length,false)
-    +grupo('est-ok','✅ Sin problemas','',ok.map(e=>fila(e)).join(''),ok.length,false);
+    +grupo('est-ok','✅ Sin problemas','',ok.map(e=>fila(e,mal(e)&&e.fallos_seguidos?`<br>Último problema: ${esc(e.ultimo_error)}`:'')).join(''),ok.length,false);
   document.querySelectorAll('#estado-t details').forEach(d=>d.addEventListener('toggle',()=>{estadoAbierto[d.id]=d.open;}));
   document.querySelectorAll('#estado-t [data-act]').forEach(b=>b.onclick=async()=>{const t=tiendas.find(x=>x.host===b.dataset.act);if(!t)return;
     t.activa=!t.activa;await guardaActivas(t);cargaEstado();aviso(t.activa?'Tienda activada: entra en tus búsquedas':'Tienda desactivada: ya no se consulta');});}

@@ -1785,17 +1785,24 @@ class OctavaRevisionCompleta27(RevisionIndependiente):
 class NovenaRevision27(RevisionIndependiente):
     """v0.25.65: novena revisión (lo cambiado en la v0.25.64)."""
 
-    def test_una_generica_que_repite_lo_que_buscas_es_su_buscador(self):
-        pedidas = []
+    def test_solo_genericas_una_vacia_y_otra_404_no_se_encontro_su_buscador_en_cualquier_orden(self):
+        # v0.25.66: sin el «eco» de la v0.25.65 (se confundía con cualquier página que llevara la búsqueda en un enlace)
+        for vacia in (2, 3):
+            pedidas = []
 
-        def get(u):
-            pedidas.append(u)
-            if u.endswith("/"):
-                return 200, "<html>portada</html>"
-            return (200, '<html><input name="q" value="vantage">Sin resultados</html>') if len(pedidas) == 2 else (404, "")
+            def get(u):
+                pedidas.append(u)
+                if u.endswith("/"):
+                    return 200, "<html>portada</html>"
+                return (200, "<html>vantage, nada</html>") if len(pedidas) == vacia else (404, "")
+            with mock.patch.object(motor.descubre, "plantilla", lambda html, base: None), mock.patch.object(motor.time, "sleep"):
+                items, err = motor._intenta({"host": "t.es"}, "vantage", get)
+            self.assertIn("(error 404)", err, vacia)
+
+    def test_solo_genericas_todas_sin_productos_no_tiene_nada(self):
         with mock.patch.object(motor.descubre, "plantilla", lambda html, base: None), mock.patch.object(motor.time, "sleep"):
-            items, err = motor._intenta({"host": "t.es"}, "vantage", get)
-        self.assertTrue(err.startswith(motor.SIN_COINCIDENCIAS))      # responde bien: no tiene ese juego
+            items, err = motor._intenta({"host": "t.es"}, "vantage", lambda u: (200, "<html>nada</html>"))
+        self.assertTrue(err.startswith(motor.SIN_COINCIDENCIAS))
 
     def test_un_fallo_pasajero_de_chrome_no_lo_aparta_tres_dias(self):
         motor._sin_chrome.clear()
@@ -1808,6 +1815,35 @@ class NovenaRevision27(RevisionIndependiente):
             motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
         self.assertNotIn("t.es", motor._sin_chrome)
         motor._sin_chrome.clear()
+
+
+class DecimaRevision27(RevisionIndependiente):
+    """v0.25.66: décima revisión (lo cambiado en la v0.25.65)."""
+
+    def test_sin_buscador_y_chrome_sin_productos_se_pausa(self):
+        motor._sin_chrome.clear()
+
+        def intenta(t, consulta, get, *a):
+            return [], ("no encuentra la página de búsqueda (error 404)" if get is motor.fetch.get else motor.SIN_COINCIDENCIAS)
+        with mock.patch.object(motor, "_intenta", intenta):
+            motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
+        self.assertIn("t.es", motor._sin_chrome)                     # respuesta clara de Chrome: unos días sin repetirlo
+        motor._sin_chrome.clear()
+
+    def test_fallos_seguidos(self):
+        f = lambda e, n=0: {"error": e, "encontrados": n}       # noqa: E731
+        self.assertEqual(motor._fallos_seguidos([f("su web no responde bien (error 500)"), f("no se pudo conectar (timeout)"),
+                                                 f(None, 3), f("su web no responde bien (error 500)")]), 2)
+        self.assertEqual(motor._fallos_seguidos([f(motor.COLA_NAVEGADOR), f("su web no responde bien (error 500)"),
+                                                 f(motor.SIN_COINCIDENCIAS)]), 1)    # lo no consultado ni cuenta ni corta
+        self.assertEqual(motor._fallos_seguidos([f(motor.SIN_COINCIDENCIAS), f("su web no responde bien (error 500)")]), 0)
+
+    def test_el_estado_trae_la_fecha_del_bloqueo(self):
+        tiendas.guarda([{"host": "t.es", "activa": False, "bloqueo": {"desde": 1234.0}}, {"host": "u.es", "activa": True}])
+        e = {x["host"]: x for x in motor.estado_tiendas()}
+        self.assertEqual(e["t.es"]["bloqueo_desde"], 1234.0)
+        self.assertIsNone(e["u.es"]["bloqueo_desde"])
+        self.assertEqual(e["u.es"]["fallos_seguidos"], 0)
 
 
 if __name__ == "__main__":
