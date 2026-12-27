@@ -1633,5 +1633,104 @@ class SextaRevisionCompleta26(RevisionIndependiente):
         telegram_bot.ultimo_chat = telegram_bot.escuchando = None
 
 
+class SeptimaRevisionCompleta26(RevisionIndependiente):
+    """v0.25.63: séptima revisión del código completo del 26/12."""
+
+    def _filas(self):
+        with bd.conecta() as c:
+            return [dict(r) for r in c.execute("SELECT url, oculto, repaso FROM avisos ORDER BY id")]
+
+    def _post(self, ruta, c):
+        from buscatron import web
+        return web.Handler._post(web.Handler.__new__(web.Handler), ruta, c)
+
+    def test_un_aviso_de_antes_sin_saber_su_origen_se_protege_y_se_apunta_al_salir(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        with bd.conecta() as c:
+            c.execute("INSERT INTO avisos(seg_id,ts,tienda,titulo,url,precio,motivo,repaso) VALUES(?,?,'a.es','X','u',30,?,NULL)",
+                      (sid, ahora - 3600, "cuesta 30,00 €, por debajo de tu objetivo de 39,00 €"))
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None, "repaso_cortado": True}}, ahora)
+        self.assertEqual(self._filas()[0]["oculto"], 2)                 # no se sabe si vino del repaso: se retira, no se borra
+        _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30, "repaso": True}], ahora)
+        self.assertEqual(self._filas()[0]["repaso"], 1)                 # al salir, se apunta de dónde vino
+
+    def test_un_aviso_que_quitaste_no_se_borra_al_dejar_de_salir(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        with bd.conecta() as c:
+            c.execute("UPDATE avisos SET oculto=1")
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None}}, ahora)
+        self.assertEqual(len(self._filas()), 1)                         # se recuerda: al volver, no se repite
+        nuevos = _revisa_con(sid, seg, [{"url": "u", "tienda": "a.es", "titulo": "X", "precio": 30}], ahora)
+        self.assertEqual(seguimiento.solo_nuevos(nuevos), [])
+
+    def test_sin_direcciones_repetidas_y_el_nada_no_lo_tapa_un_404(self):
+        pedidas = []
+
+        def get(u):
+            pedidas.append(u)
+            if u.endswith("/"):
+                return 200, "<html>portada</html>"
+            return (200, "<html>sin productos</html>") if len(pedidas) == 2 else (404, "")
+        with mock.patch.object(motor.descubre, "plantilla", lambda html, base: base.rstrip("/") + motor.cfg.PLANTILLAS[0]), \
+             mock.patch.object(motor.time, "sleep"):
+            items, err = motor._intenta({"host": "t.es"}, "vantage", get)
+        self.assertEqual(len(pedidas), len(set(pedidas)))               # ninguna dirección dos veces
+        self.assertTrue(err.startswith(motor.SIN_COINCIDENCIAS))        # su búsqueda funciona: «no tiene nada»
+
+    def test_si_chrome_no_se_abre_no_es_la_tienda(self):
+        motor._caidas.clear()
+        with mock.patch.object(motor, "_tienda_viva", side_effect=RuntimeError("no se pudo abrir el navegador: perfil ocupado")):
+            h, items, err = motor._tienda_base({"host": "t.es"}, "x")
+        self.assertEqual(err, motor.SIN_NAVEGADOR)
+        self.assertFalse(motor.es_caida(err))
+
+    def test_el_vigilante_para_cualquier_cosa_de_una_web_que_no_se_consulta(self):
+        from buscatron import navegador, ritmo
+        tiendas.guarda([{"host": "dungeonmarvels.com", "bloqueo": {"desde": 1}, "activa": False}])
+        ritmo._bloqueadas[:] = [None, frozenset()]
+        pats = [p["urlPattern"] for p in navegador._patrones()]
+        self.assertIn("*://dungeonmarvels.com/*", pats)
+        self.assertIn("*://*.dungeonmarvels.com/*", pats)
+        self.assertEqual(navegador._patrones()[0]["resourceType"], "Document")     # y todas las páginas
+
+    def test_detectar_envio_respeta_el_captcha_y_cuenta_el_rechazo(self):
+        tiendas.guarda([{"host": "t.es", "activa": True}])
+        ajustes.guarda({"captchas": {"t.es": time.time()}})
+        with mock.patch.object(motor.fetch, "get", side_effect=AssertionError("no debía pedirse")):
+            with self.assertRaises(ValueError):
+                self._post("/api/envio_detectar", {"host": "t.es"})
+        ajustes.guarda({"captchas": {}})
+        motor._rechazos.clear()
+        with mock.patch.object(motor.fetch, "get", return_value=(403, "")), mock.patch.object(motor, "registra_rechazo") as rr:
+            with self.assertRaises(ValueError):
+                self._post("/api/envio_detectar", {"host": "t.es"})
+        rr.assert_called_once()
+
+    def test_mas_de_100_mensajes_atrasados_tampoco_se_hacen(self):
+        from buscatron import telegram_bot
+        viejo = lambda i, t: {"update_id": i, "message": {"chat": {"id": 5}, "date": time.time() - 3 * 3600, "text": t}}   # noqa: E731
+        tandas = iter([[viejo(i, "hola") for i in range(100)], [viejo(100, "/revisar")]])
+        dicho = []
+
+        def api(token, metodo, datos=None, timeout=20):
+            if metodo == "getUpdates":
+                try:
+                    return {"result": next(tandas)}
+                except StopIteration:
+                    raise SystemExit
+            return {}
+        with mock.patch.object(telegram_bot.ajustes, "carga", lambda: {"telegram_token": "k", "telegram_chat": "5"}), \
+             mock.patch.object(telegram_bot, "_api", api), mock.patch.object(telegram_bot, "responde", dicho.append), \
+             mock.patch.object(telegram_bot, "atiende", side_effect=AssertionError("no debía hacerla")), \
+             mock.patch.object(telegram_bot.threading, "Thread", lambda target, args, daemon: mock.Mock(start=lambda: target(*args))):
+            with self.assertRaises(SystemExit):
+                telegram_bot._bucle()
+        self.assertIn("/revisar", dicho[-1])
+        telegram_bot.ultimo_chat = telegram_bot.escuchando = None
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -73,6 +73,12 @@ def comprueba_url(url):
         _comprueba(h)
 
 
+def prohibidas():
+    """Las webs a las que no se pide nada (te bloquearon, «solo enlace», Bixoto…), con la lista al día."""
+    _comprueba("")
+    return _bloqueadas[1]
+
+
 def falta(url):
     """Segundos que faltan para que esa web tenga turno (0: ya)."""
     h = host(url)

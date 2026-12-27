@@ -209,9 +209,9 @@ def limpia_avisos(seg_id, res, informe, desde=None):
     mias = {t["host"] for t in lista}
     manuales = {t["host"] for t in lista if t.get("manual") or motor.cfg.nunca(t["host"])}
     with bd.conecta() as c:
-        vistos = [] if desde is None else c.execute("SELECT url, tienda, titulo FROM precios WHERE seg_id=? AND ts>=?",
+        vistos = [] if desde is None else c.execute("SELECT url FROM precios WHERE seg_id=? AND ts>=?",
                                                     (seg_id, desde)).fetchall()
-        v_urls, v_nombres = {v["url"] for v in vistos}, {(v["tienda"], v["titulo"]) for v in vistos}
+        v_urls = {v["url"] for v in vistos}
         for r in c.execute("SELECT id, url, tienda, titulo, oculto, ts, repaso FROM avisos WHERE seg_id=?", (seg_id,)).fetchall():
             if r["tienda"] in informe:
                 intocable = r["tienda"] in sin_respuesta
@@ -223,8 +223,13 @@ def limpia_avisos(seg_id, res, informe, desde=None):
                 intocable = True       # «solo enlace»: si ya no está, es que caducó lo pegado, no que haya cambiado
             if r["url"] in vivas or (r["tienda"], r["titulo"]) in nombres or intocable:
                 continue
-            cortada = r["tienda"] in cortadas or (r["repaso"] and r["tienda"] in repasos_cortados)
-            salio = r["url"] in v_urls or (r["tienda"], r["titulo"]) in v_nombres       # salió, pero no pasa (agotado…)
+            if r["oculto"] == 1:       # lo quitaste tú: «no se repetirá salvo que baje más de precio», también si vuelve
+                if time.time() - (r["ts"] or 0) >= REAVISO_DIAS * 86400:
+                    c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
+                continue
+            # del repaso, o de antes de la v0.25.62 (NULL: no se sabe de dónde vino; se protege)
+            cortada = r["tienda"] in cortadas or (r["repaso"] in (None, 1) and r["tienda"] in repasos_cortados)
+            salio = r["url"] in v_urls                         # salió, pero no pasa (agotado…)
             if salio or not cortada or time.time() - (r["ts"] or 0) >= REAVISO_DIAS * 86400:
                 c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))     # ya no está (o ya no decide nada: pasó un mes)
             elif r["oculto"] == 0:
@@ -365,7 +370,7 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
     canales = _canales(seg)
     medianas, min_mio = _contexto(c, seg, opc, res, ts)
     previos, por_nombre, vivas = {}, {}, {x["url"] for x in res}
-    for r in c.execute("SELECT id, url, tienda, titulo, precio, motivo, ts, pendiente, oculto FROM avisos WHERE seg_id=? "
+    for r in c.execute("SELECT id, url, tienda, titulo, precio, motivo, ts, pendiente, oculto, repaso FROM avisos WHERE seg_id=? "
                        "AND oculto IN (0, 2) AND ts<? ORDER BY ts", (seg["id"], ts)):     # también los retirados (vuelven)
         previos[r["url"]] = r            # el más reciente de cada oferta
         if r["url"] not in vivas:        # el mismo producto puede volver con otro enlace (su ficha o el del listado)
@@ -382,7 +387,8 @@ def _registra_avisos(c, seg, opc, modo, res, ts):
             if not sigue:
                 c.execute("DELETE FROM avisos WHERE id=?", (previo["id"],))      # ya no avisaría
             elif (sigue != previo["motivo"] or abs(x["precio"] - previo["precio"]) > 0.005 or previo["oculto"]
-                  or previo["url"] != x["url"]):      # un retirado que vuelve reaparece (sin mandarse: ya te llegó)
+                  or previo["url"] != x["url"] or previo["repaso"] != int(bool(x.get("repaso")))):
+                # un retirado que vuelve reaparece (sin mandarse: ya te llegó); y se apunta si vino del repaso
                 c.execute("UPDATE avisos SET precio=?, motivo=?, avisado=COALESCE(avisado, ?), url=?, oculto=0, repaso=? WHERE id=?",
                           (x["precio"], sigue, previo["precio"], x["url"], int(bool(x.get("repaso"))), previo["id"]))
             if previo["pendiente"] and sigue:     # no se pudo enviar: se reintenta ESE aviso (no es uno nuevo)

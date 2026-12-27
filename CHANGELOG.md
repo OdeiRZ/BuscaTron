@@ -3,6 +3,19 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.63] - 2026-12-26
+
+### Corregido (séptima revisión del código completo)
+- Un aviso que quitaste tú ya no se borra cuando el producto se agota o deja de salir: al volver te llegaba otra vez, y la página promete que no se repetirá salvo que baje más de precio.
+- Los avisos de antes de la v0.25.62 no saben si vinieron del repaso de Amazon: se protegen como si vinieran de él (no se borran al no salir), y al volver a salir se apunta de dónde vienen. La marca se pone al día cada vez que el producto sale.
+- «Salió agotado» se mira por el enlace del producto: otra ficha con el mismo nombre ya no borra el aviso de la que sí tiene stock.
+- Peticiones de más: en una tienda sin dirección de búsqueda guardada ya no se pide dos veces la misma dirección, y su «no tiene nada que coincida» ya no lo tapa el 404 de otra dirección probada después (antes salía como «sin respuesta», se repetía con Chrome y nunca se la saltaba).
+- El vigilante de Chrome para también imágenes, scripts y precargas hacia una web que no se consulta (antes solo las páginas), con la lista al día antes de cada página. Probado con un Chrome real contra un servidor del propio PC: la imagen de la web prohibida no se pidió y la caché sigue.
+- Si Chrome no se puede abrir, sus tiendas salen como «no se ha consultado esta vez», no como caídas.
+- Chrome ya no pide una página que quien la pidió acaba de dar por perdida (se pedía para tirar el resultado).
+- «Detectar envío» no pide la portada de una tienda que pidió captcha hace poco, y su rechazo (403, 429) cuenta.
+- El bot de Telegram tampoco hace las órdenes atrasadas que llegan después de las 100 primeras al arrancar.
+
 ## [0.25.62] - 2026-12-26
 
 ### Corregido (sexta revisión del código completo)

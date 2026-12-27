@@ -14,7 +14,8 @@ ESPERA_CAPTCHA = "no se ha consultado: pidió captcha hace poco y las revisiones
 NO_CONSULTADA = "no se ha consultado esta vez (no se pudo leer tu lista de tiendas); se consultará en la próxima búsqueda"
 COLA_NAVEGADOR = "no se ha consultado esta vez: el navegador de BuscaTron iba con retraso; se consultará en la próxima"
 PROHIBIDA = "no se ha leído: es (o lleva a) una tienda que BuscaTron no consulta (te bloqueó o es «solo enlace»)"
-NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR, PROHIBIDA)     # no es cosa de la tienda: ni caída ni consulta suya
+SIN_NAVEGADOR = "no se ha consultado esta vez: el navegador de BuscaTron no se pudo abrir; se consultará en la próxima"
+NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR, PROHIBIDA, SIN_NAVEGADOR)     # no es cosa de la tienda: ni caída ni consulta suya
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
 MIN_HISTORIAL = 3
 PAUSA = 0.6                 # segundos entre dos peticiones seguidas a la misma tienda (para no parecer un ataque)
@@ -116,7 +117,12 @@ def _candidatas(t, consulta, get):
     pl = descubre.plantilla(home, base + "/")
     urls = [(pl, cfg.url_busqueda(pl, consulta))] if pl else []
     urls += [(base + p, cfg.url_busqueda(base + p, consulta)) for p in cfg.PLANTILLAS]
-    return urls, None
+    vistas, unicas = set(), []
+    for pl, u in urls:                 # la descubierta suele ser una de las de siempre: no se pide dos veces
+        if u not in vistas:
+            vistas.add(u)
+            unicas.append((pl, u))
+    return unicas, None
 
 
 def _intenta(t, consulta, get, paginas=1, con_estado=False):
@@ -132,7 +138,8 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if st in (401, 403):
             return [], f"rechaza las consultas automáticas (error {st})"     # no se insiste con otras direcciones
         if st != 200:
-            err = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
+            if err != SIN_COINCIDENCIAS:   # una búsqueda que funciona ya dijo «nada»: el 404 de otra probada no la tapa
+                err = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
             continue
         items, sig = extract.analiza(html, url, consulta, con_estado=con_estado)
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
@@ -305,6 +312,8 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     except ritmo.Prohibida:                 # una redirección a una tienda que no se consulta: no se siguió
         return h, [], PROHIBIDA
     except Exception as e:
+        if "no se pudo abrir el navegador" in str(e):
+            return h, [], SIN_NAVEGADOR
         if any(k in str(e) for k in ("navegador tenía demasiadas páginas", "navegador se ha cerrado", "has been closed")):
             return h, [], COLA_NAVEGADOR          # el Chrome de BuscaTron (su cola o un cierre), no la tienda
         if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)

@@ -71,6 +71,19 @@ def _contenido(pag):
     return pag.content()
 
 
+def _patrones():
+    """Lo que para el vigilante: todas las páginas (también cada salto de una redirección) y, de las webs que no se
+    consultan, cualquier cosa (imágenes, scripts, precargas…). Nada más pasa por él: la caché de Chrome sigue."""
+    p = [{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}]
+    try:
+        hs = ritmo.prohibidas()
+    except Exception:               # noqa: BLE001  (lista ilegible: las páginas siguen vigiladas)
+        hs = ()
+    for h in sorted(hs):
+        p += [{"urlPattern": f"*://{h}/*", "requestStage": "Request"}, {"urlPattern": f"*://*.{h}/*", "requestStage": "Request"}]
+    return p
+
+
 def _vigila(ctx, pag):
     """Cada documento que la pestaña va a pedir (la página, cada salto de una redirección, una recarga, un iframe) pasa por
     aquí ANTES de salir: a una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…) no se le pide nada. Solo los
@@ -91,16 +104,18 @@ def _vigila(ctx, pag):
         except Exception:           # noqa: BLE001  (la pestaña ya no existe)
             pass
     s.on("Fetch.requestPaused", pausada)
-    s.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}]})
+    s.send("Fetch.enable", {"patterns": _patrones()})
+    return s
 
 
 def _pestana(ctx, pag=None):
+    """(pestaña, su vigilante)."""
     pag = pag or ctx.new_page()
     try:
-        _vigila(ctx, pag)
+        return pag, _vigila(ctx, pag)
     except Exception as e:          # noqa: BLE001  (sin vigilante queda la comprobación de adónde acabó cada página)
         print(f"Chrome: no se pudo vigilar sus navegaciones ({str(e)[:80]})")
-    return pag
+        return pag, None
 
 
 class _Hilo(threading.Thread):
@@ -124,7 +139,7 @@ class _Hilo(threading.Thread):
                         if intento == 3:
                             raise
                         time.sleep(4)
-                pag = _pestana(ctx, ctx.pages[0] if ctx.pages else None)
+                pag, sesion = _pestana(ctx, ctx.pages[0] if ctx.pages else None)
                 self.listo.set()
                 while True:
                     url, sal, espera, empieza = self.cola.get()
@@ -143,8 +158,16 @@ class _Hilo(threading.Thread):
                                     q.appendleft((url, sal, espera, empieza))     # la suya, la primera para después
                                     url, sal, espera, empieza = otro
                                     break
-                    empieza.set()
+                    with _cancela:
+                        if getattr(empieza, "cancelada", False):
+                            continue
+                        empieza.set()
                     try:
+                        if sesion is not None:      # las webs que no se consultan, al día (una puede haberte bloqueado ahora)
+                            try:
+                                sesion.send("Fetch.enable", {"patterns": _patrones()})
+                            except Exception:       # noqa: BLE001
+                                pass
                         ritmo.justo_antes(url)      # el turno, al abrirla de verdad (no al entrar en la cola)
                         resp = pag.goto(url, wait_until="domcontentloaded", timeout=45000)
                         # ¿acabó en una tienda que no se consulta (te bloqueó, «solo enlace», Bixoto…) por una redirección?
@@ -193,7 +216,7 @@ class _Hilo(threading.Thread):
                                 pag.close()
                             except Exception:
                                 pass
-                            pag = _pestana(ctx)
+                            pag, sesion = _pestana(ctx)
                     try:                        # la tienda no se queda abierta (su JavaScript seguiría pidiendo cosas horas)
                         pag.goto("about:blank", timeout=5000)
                     except Exception:           # noqa: BLE001
@@ -215,6 +238,7 @@ class _Hilo(threading.Thread):
 
 _hilo = None
 _cerrojo = threading.Lock()
+_cancela = threading.Lock()   # empezar una página o cancelarla, de una en una
 EN_COLA = 900          # lo más que una página espera su turno en Chrome (s)
 
 
@@ -274,7 +298,10 @@ def get(url, visible=False, timeout=120, esperar_humano=0, otra_vez=True):
     fin = time.time() + EN_COLA
     while not empieza.wait(1):
         if time.time() > fin or not h.is_alive():
-            empieza.cancelada = True
+            with _cancela:
+                if empieza.is_set():
+                    break                   # Chrome acaba de empezar con ella: se espera su resultado
+                empieza.cancelada = True
             if not h.is_alive() and h.a_proposito and otra_vez:     # se cerró para cambiar de ventana: al Chrome nuevo
                 return get(url, pedido, timeout, esperar_humano, otra_vez=False)
             raise TimeoutError("el navegador tenía demasiadas páginas pendientes" if h.is_alive() else "el navegador se ha cerrado") from None

@@ -544,7 +544,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("es una tienda que miras tú («solo enlace»): introduce su envío a mano")
             if motor.caida_hasta(t["host"]) > time.time():                     # espera tras no responder o rechazar
                 raise ValueError("está en espera tras no responder o rechazar consultas: introduce su envío a mano o vuelve luego")
+            if time.time() - motor._captchas().get(t["host"], 0) < motor.CAPTCHA_HORAS * 3600:   # no insistir contra su protección
+                raise ValueError("pidió una comprobación humana hace poco: introduce su envío a mano o vuelve luego")
             st, h = fetch.get("https://" + c["host"] + "/")
+            if st in (401, 403, 429):                                          # su rechazo cuenta, como en las búsquedas
+                motor.registra_rechazo(t["host"], f"rechazó la portada (error {st})")
             if st != 200:
                 raise ValueError(f"la portada no responde (HTTP {st}); introduce el envío a mano")
             return extract.detecta_envio(h)

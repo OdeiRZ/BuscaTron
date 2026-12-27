@@ -134,7 +134,8 @@ def _bucle():
             recien = primera                            # la primera lectura trae lo escrito con BuscaTron apagado
             datos = {"timeout": 50, **({"offset": offset} if offset else {})}
             r = _api(token, "getUpdates", datos, timeout=65)
-            escuchando, primera = token, False
+            # una tanda llena (100, lo más que da Telegram) deja más de antes de arrancar para la siguiente
+            escuchando, primera = token, primera and len(r.get("result", [])) >= 100
         except Exception:
             time.sleep(15)
             continue
