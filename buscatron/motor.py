@@ -998,17 +998,22 @@ def registra_estado(informe, consulta):
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 
 
+RACHA_MIN = 30 * 60   # fallos más juntos que esto son el mismo corte (una revisión de varias vigiladas seguidas)
+
+
 def _fallos_seguidos(filas):
-    """Consultas seguidas, de la última hacia atrás, en las que la tienda falló de verdad (no «no tiene nada»). Lo que
-    BuscaTron no llegó a preguntarle (no consultada esta vez, Chrome con retraso…) ni cuenta ni corta la racha."""
-    n = 0
-    for f in filas:
+    """Veces seguidas, de la última hacia atrás, que la tienda falló de verdad (no «no tiene nada»). La espera tras un fallo
+    («no responde; se volverá a probar…») no es una consulta: ni cuenta ni corta la racha. Y los fallos a menos de
+    RACHA_MIN del anterior que se contó son el mismo corte."""
+    n, ultimo = 0, None
+    for f in filas:                                        # de la más reciente hacia atrás
         e = f["error"] or ""
-        if f["encontrados"] or not e or e.startswith(SIN_COINCIDENCIAS) or e.startswith("tiene productos"):
+        if f["encontrados"] or not e or e.startswith(SIN_COINCIDENCIAS):
             break
-        if e in NO_CONSULTADAS:
+        if e.startswith("no responde; se volverá"):
             continue
-        n += 1
+        if ultimo is None or ultimo - f["ts"] >= RACHA_MIN:
+            n, ultimo = n + 1, f["ts"]
     return n
 
 

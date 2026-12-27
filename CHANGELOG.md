@@ -3,6 +3,13 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.67] - 2026-12-27
+
+### Corregido (undécima revisión: lo cambiado en la v0.25.66)
+- «Fallos seguidos»: la espera tras un fallo («no responde; se volverá a probar…») ya no cuenta como fallo (no se le pidió nada), y los fallos de un mismo corte (a menos de 30 minutos, p. ej. una revisión de varias vigiladas seguidas) cuentan una vez. Así, un fallo suelto no pone a la tienda en «⚠️ No responden».
+- Si una tienda te bloquea con la app abierta, su chip de «Tus tiendas» se apaga al abrir Ajustes (antes seguía encendido y hacían falta dos toques para reactivarla), sin repintar lo que estés editando.
+- «💤 Sin nada de lo que buscas» ya no dice «responden bien» de una tienda cuyo único dato es un fallo, y «Todas tus tiendas responden bien» solo sale si es verdad.
+
 ## [0.25.66] - 2026-12-27
 
 ### Corregido (décima revisión: lo cambiado en la v0.25.65)

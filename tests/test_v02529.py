@@ -1831,12 +1831,15 @@ class DecimaRevision27(RevisionIndependiente):
         motor._sin_chrome.clear()
 
     def test_fallos_seguidos(self):
-        f = lambda e, n=0: {"error": e, "encontrados": n}       # noqa: E731
-        self.assertEqual(motor._fallos_seguidos([f("su web no responde bien (error 500)"), f("no se pudo conectar (timeout)"),
-                                                 f(None, 3), f("su web no responde bien (error 500)")]), 2)
-        self.assertEqual(motor._fallos_seguidos([f(motor.COLA_NAVEGADOR), f("su web no responde bien (error 500)"),
-                                                 f(motor.SIN_COINCIDENCIAS)]), 1)    # lo no consultado ni cuenta ni corta
-        self.assertEqual(motor._fallos_seguidos([f(motor.SIN_COINCIDENCIAS), f("su web no responde bien (error 500)")]), 0)
+        # v0.25.67: la espera tras un fallo no es una consulta, y un mismo corte (fallos a menos de 30 min) cuenta una vez
+        f = lambda e, ts, n=0: {"error": e, "encontrados": n, "ts": ts}       # noqa: E731
+        h = 3600
+        self.assertEqual(motor._fallos_seguidos([f("su web no responde bien (error 500)", 10 * h), f("no se pudo conectar (timeout)", 8 * h),
+                                                 f(None, 6 * h, 3), f("su web no responde bien (error 500)", 4 * h)]), 2)
+        self.assertEqual(motor._fallos_seguidos([f("no responde; se volverá a probar dentro de 9 min", 10 * h),
+                                                 f("no se pudo conectar (timeout)", 9 * h)]), 1)    # la espera ni cuenta ni corta
+        self.assertEqual(motor._fallos_seguidos([f("su web no responde bien (error 500)", 10 * h - i * 180) for i in range(5)]), 1)
+        self.assertEqual(motor._fallos_seguidos([f(motor.SIN_COINCIDENCIAS, 10 * h), f("su web no responde bien (error 500)", 9 * h)]), 0)
 
     def test_el_estado_trae_la_fecha_del_bloqueo(self):
         tiendas.guarda([{"host": "t.es", "activa": False, "bloqueo": {"desde": 1234.0}}, {"host": "u.es", "activa": True}])
