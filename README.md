@@ -6,7 +6,7 @@ Buscador y vigilante de precios **local** para tiendas online españolas, centra
 - **Datos en vivo**: no usa cachés ni comparadores intermedios, así que el precio es el que ves en la tienda.
 - **Tus datos se quedan en tu equipo**: lista de tiendas, historial y tokens se guardan en archivos locales que no se suben al repositorio.
 
-> Estado: **versión funcional** (v0.25.67). Consulta el [CHANGELOG](CHANGELOG.md).
+> Estado: **versión funcional** (v0.25.68). Consulta el [CHANGELOG](CHANGELOG.md).
 
 ## En el móvil y en el PC
 
@@ -97,11 +97,12 @@ Un botón en **Avisos** y otro en **Vigiladas** abren un resumen de todos tus pr
 El histórico propio de Amazon empieza con tus búsquedas (desde el 6/11/2026) y crece con cada revisión de las vigiladas. No hace ninguna consulta: todo sale de lo ya guardado, así que se abre al instante.
 
 ### ⚙️ Ajustes
+- **Índice** arriba para saltar a cada sección, y una barra **«Tienes cambios sin guardar · Guardar»** en cuanto cambias algo: si sales de Ajustes sin guardar te lo dice, y al volver tus cambios siguen ahí.
 - **🔧 Servicio**: reiniciar o cerrar BuscaTron desde la web (también desde el móvil) o desde el menú del icono de la bandeja, igual que en PixelatIA: **nunca con un trabajo en marcha** (una búsqueda, la revisión de una vigilada o una búsqueda del bot de Telegram): lo dice y espera a que termines. Cuando el código ha cambiado desde que arrancó sale **🆕** arriba: púlsalo para reiniciar y aplicar la actualización. Al reiniciar, la página espera a que vuelva y se recarga sola. Tras «Cerrar», solo se puede volver a abrir en el ordenador.
 - **🏪 Tus tiendas**: fichas para incluir o no cada tienda en las búsquedas, «＋ Añadir una tienda» (basta con su web) y «✎ Editar o quitar tiendas» con un buscador para encontrarla. Ordenadas por nombre. En Buscar solo queda la línea «Buscando en X de Y tiendas · Gestionar tiendas».
 - **Búsqueda**: páginas que se leen por tienda por defecto. El aviso de espera depende de cuántas tiendas tienes activas (con 70, de 2 a 4 minutos).
 - **Arranque con Windows**: interruptor para iniciar BuscaTron al encender el equipo.
-- **Estado de las tiendas**: cuántas de sus últimas 10 consultas dieron resultados, cuándo fue el último y su último problema, con un botón para desactivarla. Distingue la tienda que **no responde** (conviene desactivarla) de la que **responde bien pero no ha tenido nada de lo que buscas** (por ejemplo, Outlet-PC sin stock de ese juego): esa solo conviene desactivarla si no suele tener tus juegos.
+- **Estado de las tiendas**, por grupos y con una sola explicación por grupo: **🔒 te han bloqueado** (desde cuándo) y **⚠️ no responden** (las que fallan en dos ocasiones distintas o más; un fallo suelto no cuenta), abiertos; **💤 sin nada de lo que buscas** (responden, pero sin tus juegos: desactívala solo si no suele tenerlos), **⏸️ desactivadas** y **✅ sin problemas**, plegados. De cada tienda: cuántas de sus últimas 10 consultas dieron resultados, cuándo fue el último y, si lo hay, su último problema, con un botón para activarla o desactivarla.
 - **Productos ocultos**, para volver a mostrarlos.
 - **Objetivos por producto** (🎯), para quitarlos.
 - **Telegram** y **correo (SMTP)** para recibir los avisos, con botón de prueba.
@@ -131,7 +132,7 @@ El selector **«Idioma del juego»** (en la búsqueda y en cada seguimiento) tie
 
 Para las tiendas que no se pueden consultar solas (por ejemplo **Ferretería Ibérica**, cuya web está detrás de una comprobación de Cloudflare que rechaza cualquier navegador controlado por un programa), **tú miras en tu navegador y BuscaTron lee lo que copies**:
 
-1. Pulsa **📋 Pegar resultados**: está bajo el formulario de búsqueda, en cada tienda «No consultar automáticamente» de Ajustes y, tras una búsqueda, en «Tiendas que tienes que mirar tú». No hace falta buscar antes.
+1. Pulsa **📋 Pegar resultados**: está bajo el formulario de búsqueda, en cada tienda «No consultar automáticamente» de Ajustes y, tras una búsqueda, en «Tiendas que miras tú». No hace falta buscar antes.
 2. Elige la tienda y escribe qué buscas; abre su enlace, que ya lleva la búsqueda (si su buscador no la recoge, búscala tú en su web).
 3. En esa página selecciona todo (Ctrl+A) y copia (Ctrl+C). En el móvil: mantén pulsado, «Seleccionar todo» y «Copiar».
 4. Vuelve, pega el texto y pulsa **Guardar**.
@@ -260,11 +261,11 @@ Revisión con una búsqueda real («marvel champions», una página por tienda) 
 
 | Estado | Tiendas |
 |---|---|
-| ✅ Funcionan | Juegos de la Mesa Redonda, Zacatrus, Jugamos Una, Jugamos Otra, El Taller del Modelista, Mathom, Tablerum, Outlet Games, Ludus Belli, Bandua, Goblin Trader, Gameria, Más que Oca, Turol Games, Maldito Games, Planeton Games, Dracotienda, Dynos, **Amazon**; y de las añadidas el 17/11: Alcalá Comics, Comic Stores, Customeeple, Dragones y Losetas, EcoMimos, EGD Games, Empire Games, En Portada Comics, Espacio de Juegos, Generación X, Gigamesh, Homelands, Juegos de mesa y rol, Kame Kame, **Kaufland**, La Cueva Roja, Ludosaurus, Mono de Juegos, Ocio Central, Oz Juegos, Play Planet, Player vs Player, Quinto Elemento, Rampi Games, Santuario Games, Shuriken64 y Tu Juego de Mesa |
+| ✅ Funcionan | Juegos de la Mesa Redonda, Zacatrus, Jugamos Una, Jugamos Otra, El Taller del Modelista, Mathom, Outlet Games, Ludus Belli, Bandua, Goblin Trader, Gameria, Más que Oca, Turol Games, Maldito Games, Planeton Games, Dracotienda, **Amazon**; y de las añadidas el 17/11: Alcalá Comics, Comic Stores, Dragones y Losetas, EcoMimos, EGD Games, Empire Games, En Portada Comics, Espacio de Juegos, Generación X, Gigamesh, Homelands, Juegos de mesa y rol, Kame Kame, La Cueva Roja, Ludosaurus, Mono de Juegos, Ocio Central, Oz Juegos, Play Planet, Player vs Player, Quinto Elemento, Rampi Games, Santuario Games, Shuriken64 y Tu Juego de Mesa |
 | ➖ Responden, sin el producto probado | Tiendas MGI, Outlet-PC, 4 Dados, Akira Comics, Arcadia Comics, Don Dino, Joker Comics, N'Only Games, Tira y Mueve |
-| 🔗 Solo enlace | Ferretería Ibérica Madrid y Bixoto (con [importación a mano](#importar-a-mano)); Cuarto de Juegos, Doctor Panush y Mi Juego Bonito (responden 429), Arigatô Sevilla (error 500); Kinuma, Padis, Elkar, Ludoteca Maldita y Dados y cubitos (buscan con JavaScript sin cambiar la dirección); Buy Meeples (su página cuelga Chrome) |
+| 🔗 Solo enlace | Ferretería Ibérica Madrid y Bixoto (con [importación a mano](#importar-a-mano)); Cuarto de Juegos, Doctor Panush y Mi Juego Bonito (responden 429), Arigatô Sevilla (error 500); Kinuma, Padis, Elkar, Ludoteca Maldita y Dados y cubitos (buscan con JavaScript sin cambiar la dirección); Buy Meeples (su página cuelga Chrome); Customeeple (desde el 27/12/2026: rechaza con un 403 las consultas automáticas, aunque a ti te carga en el navegador) |
 | ⛔ Bloqueadas | Dungeon Marvels (desde el 9/11), Kaufland, Carrefour, Herofreaks y Vinted: BuscaTron no les hace ninguna petición (ni para ver si vuelven) hasta que las reactives tú |
-| 🔗 Solo enlace | 26, entre ellas Somos Juegos, Tablerum, El Corte Inglés, Fnac, GAME y las de segunda mano (y las que marques así): salen con tu búsqueda en «Tiendas que tienes que mirar tú», con «🔗 Abrir todas» y «📋 Pegar resultados» |
+| 🔗 Solo enlace | 27 en total, entre ellas Somos Juegos, Tablerum, Dynos, El Corte Inglés, Fnac, GAME y las de segunda mano (y las que marques así): salen con tu búsqueda en «Tiendas que miras tú» (plegada, con «Abrir todas» y «📋 Pegar» en cada una) |
 | ❌ No añadidas | JugarXJugar y Warmus Games cortan la conexión a los programas; Ágora Comic falla al conectar |
 | 🛒 Segunda mano | Milanuncios, Wallapop y eBay, solo enlace; Vinted, bloqueada |
 

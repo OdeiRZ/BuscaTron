@@ -3,6 +3,12 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.68] - 2026-12-27
+
+### Documentación
+- README al día con la interfaz de la v0.25.64-67: índice y barra de cambios sin guardar en Ajustes, estado de las tiendas por grupos, «Tiendas que miras tú».
+- Tabla de tiendas al día con tu lista: Customeeple pasa a «solo enlace» (desde el 27/12 rechaza con un 403 las consultas automáticas, aunque en el navegador carga), 27 tiendas «solo enlace» en total; fuera de «Funcionan» las que ya eran solo enlace (Tablerum, Dynos) o están bloqueadas (Kaufland).
+
 ## [0.25.67] - 2026-12-27
 
 ### Corregido (undécima revisión: lo cambiado en la v0.25.66)
