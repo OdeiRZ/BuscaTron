@@ -110,18 +110,18 @@ def _candidatas(t, consulta, get):
     """URLs de búsqueda a probar, de más a menos fiable."""
     base = "https://" + t["host"]
     if t.get("plantilla"):
-        return [(t["plantilla"], cfg.url_busqueda(t["plantilla"], consulta))], None
+        return [(t["plantilla"], cfg.url_busqueda(t["plantilla"], consulta), True)], None
     st, home = get(base + "/")
     if st != 200:
         return [], f"su web no responde bien (error {st})"
     pl = descubre.plantilla(home, base + "/")
-    urls = [(pl, cfg.url_busqueda(pl, consulta))] if pl else []
-    urls += [(base + p, cfg.url_busqueda(base + p, consulta)) for p in cfg.PLANTILLAS]
+    urls = [(pl, cfg.url_busqueda(pl, consulta), True)] if pl else []        # la de su portada: su buscador de verdad
+    urls += [(base + p, cfg.url_busqueda(base + p, consulta), False) for p in cfg.PLANTILLAS]
     vistas, unicas = set(), []
-    for pl, u in urls:                 # la descubierta suele ser una de las de siempre: no se pide dos veces
+    for pl, u, fiable in urls:         # la descubierta suele ser una de las de siempre: no se pide dos veces
         if u not in vistas:
             vistas.add(u)
-            unicas.append((pl, u))
+            unicas.append((pl, u, fiable))
     return unicas, None
 
 
@@ -129,7 +129,8 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
     urls, err = _candidatas(t, consulta, get)
     if err:
         return [], err
-    for n, (pl, url) in enumerate(urls[:MAX_INTENTOS]):
+    nada_fiable = False                # su buscador de verdad respondió sin ese producto
+    for n, (pl, url, fiable) in enumerate(urls[:MAX_INTENTOS]):
         if n:
             time.sleep(PAUSA)
         st, html = get(url)
@@ -138,14 +139,14 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if st in (401, 403):
             return [], f"rechaza las consultas automáticas (error {st})"     # no se insiste con otras direcciones
         if st != 200:
-            if err != SIN_COINCIDENCIAS:   # una búsqueda que funciona ya dijo «nada»: el 404 de otra probada no la tapa
+            if not nada_fiable:            # su buscador de verdad ya dijo «nada»: el 404 de otra dirección probada no lo tapa
                 err = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
             continue
         items, sig = extract.analiza(html, url, consulta, con_estado=con_estado)
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
             _apunta_envio(t["host"], html)
         if not items:
-            err = SIN_COINCIDENCIAS
+            err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable
             continue
         t["plantilla"] = pl
         paginas_vistas, urls_vistas = {url}, {x["url"] for x in items}
@@ -373,7 +374,10 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
     if nav is None:
         return h, [], (err or SIN_COINCIDENCIAS) + " (quizá solo la lea un navegador: activa «Usar Chrome» en Ajustes)"
     leida = not t.get("js") and err == SIN_COINCIDENCIAS          # su página se leyó bien, solo que sin ese producto
-    if leida and _sin_chrome.get(h, 0) > time.time():
+    # Nunca se encontró su buscador (todas sus direcciones dan 404). Chrome lo intenta, que puede ver un buscador que pone su
+    # JavaScript; si tampoco, no se repite en unos días: eran ~10 peticiones en cada búsqueda a una web que ya ha contestado
+    sin_buscador = not t.get("js") and not t.get("plantilla") and "(error 404)" in (err or "")
+    if (leida or sin_buscador) and _sin_chrome.get(h, 0) > time.time():
         return h, [], err
     visible = nav["visible"]
     get = lambda u: navegador.get(u, visible=True if visible else None, esperar_humano=90 if visible else 0)   # noqa: E731
@@ -384,7 +388,7 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
         return h, r, None
     if plant is None:
         t["plantilla"] = None
-    if leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS:
+    if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or sin_buscador:
         # Chrome tampoco encontró nada: la lectura directa ya bastaba. Unos días sin repetirlo con Chrome, que es uno solo
         # para todas las tiendas y con 70 la cola de páginas hacía caducar las consultas de las demás.
         _sin_chrome[h] = time.time() + SIN_CHROME_DIAS * 86400

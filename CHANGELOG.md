@@ -3,6 +3,21 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.64] - 2026-12-27
+
+### Mejorado (interfaz y uso, probado en una copia aparte con tus datos y sin red, en móvil y PC, claro y oscuro)
+- Ajustes → «Estado de las tiendas», agrupado: 🔒 te han bloqueado, ⚠️ no responden (abiertos), 💤 sin nada de lo que buscas, ⏸️ desactivadas y ✅ sin problemas (plegados), con una sola explicación por grupo y dos líneas por tienda. Antes cada tienda repetía los mismos párrafos (y la lista de todas tus vigiladas): Ajustes medía 12 500 píxeles en el móvil; ahora, unos 5700 con todo plegado.
+- Ajustes: índice de secciones arriba (Servicio, Tiendas, Telegram…) y una barra «Tienes cambios sin guardar · Guardar» en cuanto cambias algo (el botón Guardar quedaba al final de la página y un cambio sin guardar se perdía en silencio). Si sales de Ajustes sin guardar, te lo dice.
+- Buscar: «Tiendas que miras tú» va plegada y en una rejilla compacta (tienda ↗ y 📋 Pegar), en vez de 27 parejas de botones que ocupaban media página; «Ver ↓» la abre. «Tiendas sin resultados» se agrupa por motivo, con los problemas primero (antes, 59 líneas casi iguales).
+- Avisos: las últimas revisiones, en una línea plegable (eran cuatro líneas antes del primer aviso).
+- Vigiladas: una sola barra arriba (las fichas Todas/Activas/En pausa ya dicen cuántas hay); en las que están en pausa, «Reanudar» es el botón principal; el histórico de Amazon, más corto; una vigilada nueva avisa por Telegram de entrada (como «👁️ Vigilar» desde un resultado).
+- Los avisos flotantes duran según lo que dicen (los largos no daban tiempo a leerse); al abrir una hoja (historial, pegar, referencia) el foco va a ella; el título de la pestaña dice cuántos avisos nuevos hay; el color de la barra del móvil es el de la cabecera.
+
+### Corregido (octava revisión del código completo)
+- Los avisos que oculta el propio BuscaTron (sustituidos por uno más barato, o por encima de un objetivo nuevo) ya no cuentan como «lo quitaste tú»: no se recordaban para siempre y tapaban el aviso de que vuelve a haber stock.
+- Una tienda cuyo buscador nunca se ha encontrado (todas sus direcciones dan 404) ya no se repite con Chrome en cada búsqueda (eran ~10 peticiones): Chrome lo intenta una vez y, si tampoco, no se repite en 3 días.
+- Una dirección de búsqueda genérica que devuelve una página sin productos ya no tapa que no se encontró el buscador de la tienda: solo vale el «no tiene nada» de su buscador de verdad.
+
 ## [0.25.63] - 2026-12-26
 
 ### Corregido (séptima revisión del código completo)

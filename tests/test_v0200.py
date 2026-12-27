@@ -25,7 +25,7 @@ class Rechazos(Base):
     def test_un_403_no_prueba_otras_direcciones(self):
         llamadas = []
         t = {"host": "t.es", "plantilla": None}
-        with mock.patch.object(motor, "_candidatas", return_value=([("a", "https://t.es/a"), ("b", "https://t.es/b")], None)):
+        with mock.patch.object(motor, "_candidatas", return_value=([("a", "https://t.es/a", False), ("b", "https://t.es/b", False)], None)):
             r, err = motor._intenta(t, "x", lambda u: llamadas.append(u) or (403, ""))
         self.assertEqual((r, len(llamadas)), ([], 1))
         self.assertIn("(error 403)", err)

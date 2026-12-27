@@ -194,6 +194,14 @@ summary:has(.n:not(:empty))::after{margin-left:8px}
 .manuales{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
 .manuales a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:var(--ac2);color:var(--ac);font-weight:700;font-size:13.5px;text-decoration:none}
 .manual-fila{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.guardada .btns{display:flex;gap:6px;flex:0 0 auto}
+.manuales-l{display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px}
+@media(min-width:520px){.manuales-l{grid-template-columns:1fr 1fr}}
+.man{display:flex;align-items:center;gap:6px;min-height:46px;padding:4px 4px 4px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--bg)}
+.man a{flex:1;min-width:0;font-weight:700;font-size:14px;text-decoration:none;color:var(--ac);overflow-wrap:anywhere}
+.man .mut{font-size:11.5px;text-align:right}.man .mut:empty{display:none}
+.man button{flex:0 0 auto;min-height:36px;padding:0 10px}
+.fallo{padding:9px 0;border-top:1px solid var(--bd);font-size:13.5px;line-height:1.4}.fallo b{display:block}.fallo .mut{margin-top:2px}
 .anadir{margin-top:8px}
 
 /* ----- resultados ----- */
@@ -239,10 +247,13 @@ summary:has(.n:not(:empty))::after{margin-left:8px}
 /* ----- listas de ajustes ----- */
 .ign{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--bd);font-size:14px}
 .ign span{overflow-wrap:anywhere}
+.ign button{flex:0 0 auto;white-space:nowrap}
 .est{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--bd);font-size:14px}
 .est .mut{grid-column:1}
 .est button{grid-row:1/3;grid-column:2;align-self:center}
-#estado-t details>summary{font-size:13px;color:var(--ac)}
+#estado-t details>summary{font-size:14px}
+#estado-t details+details{border-top:1px solid var(--bd)}
+#estado-t .est:first-of-type{border-top:0}
 .trow{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--bd)}
 .trow input[type=text]{min-height:42px;font-size:15px;grid-column:1}
 .trow .sw{grid-column:1;margin:0;min-height:36px;font-size:13px;color:var(--mut)}
@@ -253,7 +264,8 @@ summary:has(.n:not(:empty))::after{margin-left:8px}
 #c-tiendas .chips{max-height:260px;overflow:auto;padding:2px}
 
 /* ----- vigiladas ----- */
-.filtro-seg{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.filtro-seg{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.seg-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:2px 0 12px}
 .seg-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .seg-cab h2{margin:0;overflow-wrap:anywhere;font-size:18px}
 .seg h2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -292,7 +304,9 @@ summary:has(.n:not(:empty))::after{margin-left:8px}
 .av.es-nuevo .res{box-shadow:0 0 0 2px var(--ac);background:var(--ac2)}
 .av-banner{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;background:var(--ac);color:var(--ac-tx);border-radius:14px;padding:10px 14px;margin:0 0 12px;font-weight:700}
 .av-banner small{font-weight:600;opacity:.9}
-.av-busq{font-size:12.5px;color:var(--mut);margin:0 0 10px}
+.av-busq{font-size:12.5px;color:var(--mut);margin:0 0 6px}
+.av-busq>summary{min-height:38px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.av-busq>div{padding:3px 0}
 
 /* ----- hojas (historial, pegar, referencia) ----- */
 #hist,#pegar,#ref{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:rgba(20,14,6,.55)}
@@ -329,10 +343,20 @@ svg.graf-svg{width:100%;height:auto;display:block}
   font-size:14px;font-weight:600;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 10px 30px -8px rgba(0,0,0,.45)}
 #toast.v{opacity:1;transform:translate(-50%,0)}
 @media(min-width:800px){#toast{bottom:28px}}
+body:has(#a-pend:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-bottom))}
+@media(min-width:800px){body:has(#a-pend:not([hidden])) #toast{bottom:92px}}
 #reinicio{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,14,6,.6)}
 #reinicio[hidden]{display:none}
 #reinicio .card{max-width:420px;margin:0}
 #a-guardar{min-height:52px;font-size:16px;border-radius:14px}
+.indice{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px 4px;scrollbar-width:thin}
+.indice .chip{flex:0 0 auto;min-height:36px}
+#a-pend{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;gap:12px;
+  width:min(520px,calc(100vw - 24px));padding:8px 8px 8px 16px;border-radius:14px;background:var(--ink);color:#f6efe3;font-weight:700;font-size:14px;box-shadow:0 10px 30px -8px rgba(0,0,0,.45)}
+#a-pend[hidden]{display:none}
+#a-pend span{flex:1}
+#a-pend button{flex:0 0 auto;background:#ff8a5c;color:#1a0f0a}
+@media(min-width:800px){#a-pend{bottom:24px}}
 
 /* ----- PC ancho: buscador a la izquierda y resultados a la derecha; rejillas en el resto ----- */
 @media(min-width:1100px){
@@ -342,12 +366,12 @@ svg.graf-svg{width:100%;height:auto;display:block}
   #t-buscar>#out{grid-column:2;grid-row:1/span 2}
   .solo-movil{display:none}
   #seg-lista,#av-lista{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-  #seg-lista>.cuenta,#seg-lista>.orden-res,#seg-lista>.filtro-seg,#seg-lista>.vacio-msg,#av-lista>.cuenta,#av-lista>.orden-av,#av-lista>.vacio-msg{grid-column:1/-1}
+  #seg-lista>.cuenta,#seg-lista>.orden-res,#seg-lista>.seg-barra,#seg-lista>.vacio-msg,#av-lista>.cuenta,#av-lista>.orden-av,#av-lista>.vacio-msg{grid-column:1/-1}
   #seg-lista>.card,#av-lista>.gr{margin-bottom:0}
   #seg-lista>.orden-res,#av-lista>.orden-av{max-width:420px;margin-bottom:0}
   #t-ajustes:not(.oculto){columns:2;column-gap:16px}
   #t-ajustes .card{break-inside:avoid;display:inline-block;width:100%}
-  #t-ajustes>#a-guardar,#t-ajustes>#a-msg{column-span:all}
+  #t-ajustes>#a-guardar,#t-ajustes>#a-msg,#t-ajustes>.indice{column-span:all}
   #sf-det{max-width:none}
 }
 @media(max-width:1099px){.solo-pc{display:none}}
@@ -445,7 +469,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
       <div style="margin-top:6px"><label for="s-idioma">Idioma del juego</label>
         <select id="s-idioma"><option value="castellano">En castellano (incluye los dudosos)</option><option value="estricto">Solo castellano confirmado</option><option value="todos">Cualquier idioma</option></select>
         <p class="ayuda" style="margin-top:4px" id="s-idioma-ayuda"></p></div>
-      <div class="full"><label>Qué tipo de producto vigilar</label>
+      <div class="full" style="margin-top:14px"><label>Qué tipo de producto vigilar</label>
         <div id="s-tipos"><label class="sw"><input type="checkbox" value="juego" checked> Juego base</label>
         <label class="sw"><input type="checkbox" value="expansion" checked> Expansiones (también packs de héroe, escenario o campaña)</label>
         <label class="sw"><input type="checkbox" value="complemento" checked> Complementos (add-on, personaje, promo)</label>
@@ -467,10 +491,10 @@ svg.graf-svg{width:100%;height:auto;display:block}
           <div><label for="s-paginas">Páginas a mirar en cada tienda</label><input type="number" id="s-paginas" inputmode="numeric" min="1" max="6" placeholder="Las de Ajustes"></div>
         </div>
       </details>
-      <label class="sw"><input type="checkbox" id="c-telegram"> Avisarme por Telegram</label>
+      <label class="sw"><input type="checkbox" id="c-telegram" checked> Avisarme por Telegram</label>
       <label class="sw"><input type="checkbox" id="c-correo"> Avisarme por correo</label>
       <p class="ayuda">Los avisos aparecen siempre en la pestaña Avisos, además de por Telegram si lo marcas. Si rellenas el precio y el %, basta con que se cumpla uno de los dos.</p>
-      <div class="acciones"><button>Guardar</button><button type="button" class="sec" id="s-cancel">Vaciar el formulario</button></div>
+      <div class="acciones"><button>Guardar</button><button type="button" class="sec" id="s-cancel" title="Vaciar el formulario">Vaciar</button></div>
     </form>
   </details>
   <div id="seg-lista"></div>
@@ -479,6 +503,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
 <section id="t-avisos" class="oculto"><div id="av-lista"></div></section>
 
 <section id="t-ajustes" class="oculto">
+  <nav class="indice" aria-label="Secciones de Ajustes"><button type="button" class="chip" data-sec="c-servicio">Servicio</button><button type="button" class="chip" data-sec="c-tiendas">Tiendas</button><button type="button" class="chip" data-sec="c-telegram">Telegram</button><button type="button" class="chip" data-sec="c-correo">Correo</button><button type="button" class="chip" data-sec="c-busquedas">Búsquedas</button><button type="button" class="chip" data-sec="c-estado">Estado</button><button type="button" class="chip" data-sec="c-ocultos">Ocultos</button><button type="button" class="chip" data-sec="c-objetivos">Objetivos</button><button type="button" class="chip" data-sec="c-arranque">Arranque</button><button type="button" class="chip" data-sec="c-movil">Móvil</button><button type="button" class="chip" data-sec="c-internet">Internet</button><button type="button" class="chip" data-sec="c-navegador">Navegador</button></nav>
   <div class="card" id="c-servicio">
     <h2>🔧 Servicio</h2>
     <p class="ayuda" style="margin-top:0" id="srv-info">Cargando…</p>
@@ -506,9 +531,8 @@ svg.graf-svg{width:100%;height:auto;display:block}
         <input type="search" id="t-filtro" placeholder="Escribe parte del nombre o de la web" autocapitalize="none" aria-label="Buscar la tienda a editar" style="margin:6px 0">
         <div id="gestion"></div>
       </details>
-      </details>
   </div>
-  <div class="card">
+  <div class="card" id="c-telegram">
     <h2>✈️ Telegram</h2>
     <p class="ayuda" style="margin-top:0">Crea un bot con @BotFather, pega su token, escríbele cualquier mensaje y pulsa «Detectar chat».</p>
     <div class="grid">
@@ -518,7 +542,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
     <div class="acciones"><button type="button" class="sec" id="a-det">Detectar chat</button><button type="button" class="sec" id="a-prueba-tg">Enviar prueba</button></div>
     <p class="ayuda">También puedes escribirle al bot: <b>/buscar civil war</b> te manda los 5 productos más baratos; <b>/vigiladas</b>, tus búsquedas vigiladas; <b>/revisar</b>, las revisa ahora. Solo responde a tu chat, con BuscaTron abierto en el ordenador.</p>
   </div>
-  <div class="card">
+  <div class="card" id="c-correo">
     <h2>✉️ Correo (SMTP)</h2>
     <div class="grid">
       <div><label for="a-srv">Servidor</label><input type="text" id="a-srv" placeholder="smtp.gmail.com" autocapitalize="none"></div>
@@ -529,23 +553,23 @@ svg.graf-svg{width:100%;height:auto;display:block}
     </div>
     <div class="acciones"><button type="button" class="sec" id="a-prueba-co">Enviar prueba</button></div>
   </div>
-  <div class="card">
+  <div class="card" id="c-busquedas">
     <h2>🔎 Búsquedas</h2>
     <div class="grid"><div class="full"><label for="a-pag">Páginas a mirar en cada tienda, por defecto (1 a 6)</label>
       <input type="number" id="a-pag" inputmode="numeric" min="1" max="6" value="3"></div></div>
     <p class="ayuda">Más páginas encuentran más productos, pero cada búsqueda tarda más. Puedes cambiarlo en cada búsqueda, en «Más opciones».</p>
   </div>
-  <div class="card">
+  <div class="card" id="c-estado">
     <h2>🏪 Estado de las tiendas</h2>
-    <p class="ayuda" style="margin-top:0">Cómo les ha ido a tus tiendas en sus últimas 10 consultas. Las que nunca dan resultados solo ralentizan las búsquedas: conviene desactivarlas.</p>
+    <p class="ayuda" style="margin-top:0">Cómo les ha ido a tus tiendas en sus últimas 10 consultas.</p>
     <div id="estado-t"><p class="mut">Cargando…</p></div>
   </div>
-  <div class="card">
+  <div class="card" id="c-ocultos">
     <h2>🚫 Productos ocultos</h2>
     <p class="ayuda" style="margin-top:0">Los que marcaste con 🚫 («ya lo tengo / no me interesa»). No salen en tus búsquedas ni en los avisos, en ninguna tienda.</p>
     <div id="ocultos"></div>
   </div>
-  <div class="card">
+  <div class="card" id="c-objetivos">
     <h2>🎯 Objetivos por producto</h2>
     <p class="ayuda" style="margin-top:0">Los que pusiste con «🎯 Avisarme a…» en un resultado. Solo avisan si alguna búsqueda vigilada activa encuentra ese producto: entonces te avisa al llegar a su objetivo, en lugar de usar el objetivo de la búsqueda (y dentro de su precio mínimo y máximo).</p>
     <div id="objetivos"></div>
@@ -556,7 +580,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
     <label class="sw"><input type="checkbox" id="a-arr"> Abrir BuscaTron al encender el ordenador</label>
     <p class="ayuda">Arranca sin ventana y deja un icono junto al reloj para abrir la web o cerrar BuscaTron. Así tus búsquedas vigiladas se revisan aunque no tengas la web abierta.</p>
   </div>
-  <div class="card">
+  <div class="card" id="c-movil">
     <h2>📱 Acceso desde el móvil</h2>
     <p class="ayuda" style="margin-top:0" id="red-info"></p>
     <p class="ayuda">Para tenerla como una app más: abre esa dirección en Chrome del móvil, menú ⋮ → «Añadir a pantalla de inicio». Tendrás el icono de BuscaTron junto a tus apps.</p>
@@ -565,12 +589,12 @@ svg.graf-svg{width:100%;height:auto;display:block}
       <input type="password" id="a-pin" autocomplete="new-password" inputmode="numeric" placeholder="Sin PIN"></div></div>
     <p class="ayuda" id="red-pin"></p>
   </div>
-  <div class="card">
+  <div class="card" id="c-internet">
     <h2>🔎 Búsqueda por internet</h2>
     <p class="ayuda" style="margin-top:0">Para encontrar tiendas que no tienes en tu lista, BuscaTron puede usar Brave Search con tu propia clave (<b>brave.com/search/api</b>; de pago: cada búsqueda por internet gasta 2 consultas, mira su precio actual y pon un límite de gasto en tu cuenta). Sin clave usa Bing, que da resultados poco fiables. Se activa con «Buscar también en internet» en una búsqueda o en una vigilada.</p>
     <div><label for="a-clave">Clave de Brave Search</label><input type="password" id="a-clave" autocomplete="off" autocapitalize="none"></div>
   </div>
-  <div class="card">
+  <div class="card" id="c-navegador">
     <h2>🌐 Navegador</h2>
     <p class="ayuda" style="margin-top:0" id="a-nav-info">Algunas tiendas solo enseñan sus productos a un navegador de verdad (Amazon, Turol Games). Para ellas BuscaTron abre tu Chrome en segundo plano, sin ventana. Solo se usa cuando la lectura normal no encuentra nada.</p>
     <label class="sw"><input type="checkbox" id="a-nav"> Usar Chrome para las tiendas que lo necesiten</label>
@@ -579,6 +603,7 @@ svg.graf-svg{width:100%;height:auto;display:block}
   </div>
   <button id="a-guardar" style="width:100%">Guardar ajustes</button>
   <p id="a-msg" class="mut" style="text-align:center;margin-top:8px"></p>
+  <div id="a-pend" hidden role="status"><span>Tienes cambios sin guardar</span><button type="button" id="a-pend-ok">Guardar</button></div>
 </section>
 </main>
 <div id="hist" role="dialog" aria-modal="true" aria-label="Historial de precios"><div class="hoja" id="hoja"></div></div>
@@ -601,14 +626,15 @@ const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefi
     await new Promise(z=>setTimeout(z,1200));r=await pide();}
   try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`};}};
 let tiendas=[],segs=[],tt;
-function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('v'),2600);}
+function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);
+  tt=setTimeout(()=>e.classList.remove('v'),Math.min(8000,Math.max(2600,String(t).length*60)));}     // ~60 ms por letra: da tiempo a leerlo
 const nombreT=h=>{const t=tiendas.find(x=>x.host===h);return (t&&t.nombre)||h.replace(/^www\./,'');};
 
 /* tema claro / oscuro */
 const temaActual=()=>document.documentElement.dataset.theme==='dark'?'dark':'light';
 function pintaTema(){const o=temaActual()==='dark',b=$('tema');b.textContent=o?'☀️':'🌙';
   b.title=b.ariaLabel=o?'Cambiar a modo claro':'Cambiar a modo oscuro';
-  document.querySelector('meta[name=theme-color]').content=o?'#1f2140':'#4f46e5';}
+  document.querySelector('meta[name=theme-color]').content=o?'#0d1114':'#1f2a30';}     // el de la cabecera
 $('tema').onclick=()=>{const n=temaActual()==='dark'?'light':'dark';document.documentElement.dataset.theme=n;
   try{localStorage.setItem('bt-tema',n)}catch(e){}pintaTema();};
 pintaTema();
@@ -617,15 +643,18 @@ pintaTema();
 const TABS=['buscar','seguir','avisos','ajustes'];
 let tabActual='buscar';
 function ir(t,historial=true){if(!TABS.includes(t))t='buscar';
+  if(tabActual==='ajustes'&&t!=='ajustes'&&typeof pendientes==='function'&&pendientes())aviso('Tienes cambios sin guardar en Ajustes');
   document.querySelectorAll('#nav button').forEach(b=>{b.classList.toggle('on',b.dataset.t===t);b.toggleAttribute('aria-current',b.dataset.t===t);});
   TABS.forEach(x=>$('t-'+x).classList.toggle('oculto',x!==t));
   if(t==='seguir')cargaSeg(); if(t==='avisos')cargaAvisos(); if(t==='ajustes')cargaAjustes();
   if(historial&&t!==tabActual)history.pushState({t},'','#'+t);
-  tabActual=t;scrollTo(0,0);try{localStorage.setItem('bt-tab',t)}catch(e){}}
+  tabActual=t;scrollTo(0,0);try{localStorage.setItem('bt-tab',t)}catch(e){}
+  if(typeof pendientes==='function')pendientes();}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
 // Las hojas (historial de precios, pegar resultados) también: «atrás» las cierra.
 const hojaAbierta=()=>['hist','pegar','ref'].find(id=>$(id).classList.contains('v'));   // la de encima primero
-function abreHoja(id){history.pushState({t:tabActual,hoja:id},'',location.hash||'#'+tabActual);$(id).classList.add('v');}   // una entrada por hoja: «atrás» cierra la de encima
+function abreHoja(id){history.pushState({t:tabActual,hoja:id},'',location.hash||'#'+tabActual);$(id).classList.add('v');
+  setTimeout(()=>{const h=$(id);if(!h.contains(document.activeElement)){const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}},60);}   // una entrada por hoja: «atrás» cierra la de encima
 function cierraHoja(id){if(!$(id).classList.contains('v'))return;$(id).classList.remove('v');if(history.state&&history.state.hoja)history.back();}
 addEventListener('popstate',e=>{const h=hojaAbierta();if(h){$(h).classList.remove('v');return;}
   const t=(location.hash||'#buscar').slice(1);if(t!==tabActual)ir(t,false);});
@@ -809,20 +838,20 @@ function muestra(r,body,guardada){
   ultimos=r.resultados;ultimoBody=body;ultimoId=r.id||null;ultimoTotal=r.total||ultimos.length;
   const nuevas=(r.webs||[]).filter(h=>!tiendas.some(t=>t.host.replace(/^www\./,'')===h));
   const manuales=Object.entries(r.informe).filter(([h,i])=>i.manual);
-  const fallos=Object.entries(r.informe).filter(([h,i])=>i.error).map(([h,i])=>`<div class="err" style="margin-top:6px"><b>${esc(nombreT(h))}</b>: ${esc(i.error)}</div>`);
+  const fallos=fallosHtml(r.informe);
   const guard=guardada?`<div class="card guardada"><span>🕘 Búsqueda guardada ${relativo(guardada)}: los precios pueden haber cambiado.</span><button type="button" class="sec mini" id="actualizar">Repetir</button></div>`:'';
   // La tarjeta de las tiendas «solo enlace» va al final: con muchos resultados no se veía, así que arriba hay un atajo
-  const atajo=manuales.length?`<div class="card guardada"><span>🔗 ${manuales.length} tienda${manuales.length>1?'s':''} que tienes que mirar tú (con «📋 Pegar resultados»)</span>${manuales.length>1?'<button type="button" class="sec mini" data-abrir-todas>🔗 Abrir todas</button>':''}<button type="button" class="sec mini" id="ir-manuales">Ir ↓</button></div>`:'';
+  const atajo=manuales.length?`<div class="card guardada"><span>🔗 ${manuales.length} tienda${manuales.length>1?'s':''} que miras tú</span><span class="btns">${manuales.length>1?'<button type="button" class="sec mini" data-abrir-todas>Abrir todas</button>':''}<button type="button" class="sec mini" id="ir-manuales">Ver ↓</button></span></div>`:'';
   $('out').innerHTML=guard+atajo+(ultimos.length?`<div class="cuenta" id="cuenta-res"></div><div class="orden-res dos"><div><label for="orden-res">Ordenar por</label><select id="orden-res">${Object.entries(ORDEN_RES).map(([k,v])=>`<option value="${k}" ${k===ordenRes?'selected':''}>${v}</option>`).join('')}</select></div>
     <div><label for="ver-tipo">Mostrar</label><select id="ver-tipo">${Object.entries(VER_TIPO).map(([k,v])=>`<option value="${k}" ${k===verTipo?'selected':''}>${v}</option>`).join('')}</select></div></div><div id="lista-res"></div>
     <div class="acciones"><button type="button" class="sec" id="vigilar">👁️ Vigilar esta búsqueda</button></div>`
     :`<div class="card vacio-msg"><span class="em">🤷</span>Ningún resultado con esos filtros.<br>Prueba a quitar palabras de «Descartar», a ampliar el precio o a mostrar los agotados.</div>`)+
     (nuevas.length?`<div class="card"><h2>🆕 Tiendas que no tienes en tu lista</h2><p class="ayuda" style="margin-top:0">No están en tu lista de tiendas. Añádelas para que se consulten en todas tus búsquedas.</p><div class="manuales">${nuevas.map(h=>`<button type="button" class="sec mini" data-add="${esc(h)}">＋ ${esc(h)}</button>`).join('')}</div></div>`:'')+
-    (manuales.length?`<div class="card" id="manuales"><h2>🔗 Tiendas que tienes que mirar tú</h2><p class="ayuda" style="margin-top:0">Bloquean a BuscaTron, así que no se consultan solas. Abre su enlace (ya lleva tu búsqueda) y, si quieres comparar sus precios aquí, copia sus resultados y pégalos:</p>${manuales.length>1?'<p><button type="button" class="sec mini" data-abrir-todas>🔗 Abrir todas en pestañas</button></p><p class="err" id="abrir-bloq" hidden></p>':''}<div class="manuales">${manuales.map(([h,i])=>`<div class="manual-fila"><a href="${esc(i.manual)}" target="_blank" rel="noopener">${esc(nombreT(h))} ↗</a><button type="button" class="sec mini" data-pegar="${esc(h)}" data-enlace="${esc(i.manual)}">📋 Pegar resultados</button><span class="mut" id="imp-${esc(h)}">${i.importados?`${i.importados} pegado${i.importados>1?'s':''} ${relativo(i.importado_ts)}`:''}</span></div>`).join('')}</div></div>`:'')+
-    (fallos.length?`<details class="card"><summary>Tiendas sin resultados o con problemas <span class="n">${fallos.length}</span></summary>${fallos.join('')}</details>`:'');
+    (manuales.length?`<details class="card" id="manuales"><summary>🔗 Tiendas que miras tú <span class="n">${manuales.length}</span></summary><p class="ayuda" style="margin-top:0">Bloquean a BuscaTron, así que no se consultan solas. Abre su enlace (ya lleva tu búsqueda) y, si quieres comparar sus precios aquí, copia sus resultados y pégalos con 📋.</p>${manuales.length>1?'<p><button type="button" class="sec mini" data-abrir-todas>🔗 Abrir todas en pestañas</button></p><p class="err" id="abrir-bloq" hidden></p>':''}<div class="manuales-l">${manuales.map(([h,i])=>`<div class="man"><a href="${esc(i.manual)}" target="_blank" rel="noopener">${esc(nombreT(h))} ↗</a><span class="mut" id="imp-${esc(h)}">${i.importados?`${i.importados} pegado${i.importados>1?'s':''} ${relativo(i.importado_ts)}`:''}</span><button type="button" class="sec mini" data-pegar="${esc(h)}" data-enlace="${esc(i.manual)}" title="Pegar resultados de ${esc(nombreT(h))}" aria-label="Pegar resultados de ${esc(nombreT(h))}">📋 Pegar</button></div>`).join('')}</div></details>`:'')+
+    fallos;
   if($('vigilar'))$('vigilar').onclick=vigilar;
   document.querySelectorAll('[data-abrir-todas]').forEach(b=>b.onclick=()=>abreTodas(manuales.map(([h,i])=>i.manual).filter(u=>typeof u==='string'&&u)));
-  if($('ir-manuales'))$('ir-manuales').onclick=()=>$('manuales').scrollIntoView({behavior:'smooth',block:'start'});
+  if($('ir-manuales'))$('ir-manuales').onclick=()=>{$('manuales').open=true;$('manuales').scrollIntoView({behavior:'smooth',block:'start'});};
   if($('ver-tipo'))$('ver-tipo').onchange=()=>{verTipo=$('ver-tipo').value;try{localStorage.setItem('bt-ver-tipo',verTipo)}catch(e){}pintaLista();};
   if($('orden-res'))$('orden-res').onchange=()=>{ordenRes=$('orden-res').value;try{localStorage.setItem('bt-orden-res',ordenRes)}catch(e){}pintaLista();};
   if($('actualizar'))$('actualizar').onclick=()=>$('f').requestSubmit();
@@ -840,12 +869,22 @@ let buscando=null;
 // que permitas las ventanas emergentes de BuscaTron. No todos dicen si han bloqueado alguna, así que se explica siempre
 function abreTodas(urls){let bloq=0;urls.forEach(u=>{const w=window.open(u,'_blank');if(w)w.opener=null;else bloq++;});
   aviso(`Abriendo ${urls.length} tiendas`);
-  const e=$('abrir-bloq');if(!e)return;e.hidden=false;
+  const e=$('abrir-bloq');if(!e)return;e.hidden=false;$('manuales').open=true;
   e.innerHTML=`${bloq?`⚠️ Tu navegador ha bloqueado ${bloq} de las ${urls.length} pestañas.`:`Deberían haberse abierto ${urls.length} pestañas.`} Si solo se ha abierto una, tu navegador bloquea las demás: permite las ventanas emergentes de BuscaTron una vez y vuelve a pulsar «Abrir todas».<br>
     · <b>Firefox</b>: en la barra amarilla de arriba, «Preferencias» → «Permitir ventanas emergentes para…». Si no ves la barra: menú ☰ → Ajustes → Privacidad y seguridad → Permisos → «Bloquear ventanas emergentes» → «Excepciones…» y añade esta dirección.<br>
     · <b>Chrome en el PC</b>: el icono de ventana bloqueada a la derecha de la barra de direcciones → «Permitir siempre…» → «Listo».<br>
     · <b>Chrome en el móvil</b>: en el aviso de abajo, «Mostrar siempre»; o ⋮ → Configuración → Configuración de sitios → Ventanas emergentes y redirecciones.`;
   $('manuales').scrollIntoView({behavior:'smooth',block:'start'});}
+// «Tiendas sin resultados»: agrupadas por motivo (antes, una línea por tienda: 59 líneas casi iguales), los problemas primero
+const LEVE=/^(no tiene nada|tiene productos)/;
+function fallosHtml(inf){const g=new Map();
+  Object.entries(inf).filter(([h,i])=>i.error).forEach(([h,i])=>{const k=i.error.replace(/\d+([.,]\d+)?/g,'#');   // «dentro de 20 min» y «de 4 h», juntas
+    if(!g.has(k))g.set(k,{txt:new Set(),hs:[]});g.get(k).txt.add(i.error);g.get(k).hs.push(nombreT(h));});
+  const l=[...g.values()].map(x=>{const t=[...x.txt][0],et=x.txt.size===1?t:t.split(/[;(]/)[0].trim();
+    return {et:et.charAt(0).toUpperCase()+et.slice(1),hs:x.hs.sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})),leve:LEVE.test(t)};});
+  l.sort((a,b)=>(a.leve-b.leve)||(b.hs.length-a.hs.length));
+  const n=l.reduce((s,x)=>s+x.hs.length,0),mal=l.filter(x=>!x.leve).reduce((s,x)=>s+x.hs.length,0);
+  return n?`<details class="card"><summary>Tiendas sin resultados <span class="n">${n}${mal?` · ${mal} con problemas`:''}</span></summary>${l.map(x=>`<div class="fallo"><b class="${x.leve?'':'err'}">${esc(x.et)} · ${x.hs.length}</b><div class="mut">${esc(x.hs.join(', '))}</div></div>`).join('')}</details>`:'';}
 function tiempoBusqueda(){const n=(typeof tiendas!=='undefined'?tiendas:[]).filter(t=>t.activa&&!t.manual).length;
   return n>40?`Suele tardar de 2 a 4 minutos con tus ${n} tiendas`:n>20?`Suele tardar de 1 a 3 minutos con tus ${n} tiendas`:'Suele tardar 1 o 2 minutos';}
 function pintaBuscando(lento){$('out').innerHTML=`<div class="card carga"><div class="spin"></div><div>Buscando en tus tiendas…<br><span class="mut">${tiempoBusqueda()}${lento?' (algo más buscando por internet o en segunda mano)':''}: cada tienda se consulta con calma para que no te bloquee. Puedes bloquear el móvil o cambiar de app: la búsqueda sigue y verás el resultado al volver.</span></div></div>`;}
@@ -1299,7 +1338,8 @@ async function cargaSeg(){cargaMiLista();cargaRebajas();if(!$('s-id').value)pint
 const fechaCorta=f=>f?f.split('-').reverse().join('/'):'';
 function histAmzResumen(s){const it=histAmz[s.id]||[];if(!it.length)return '';
   const mn=it.reduce((a,b)=>b.minimo<a.minimo?b:a),mx=it.reduce((a,b)=>b.maximo>a.maximo?b:a),corto=t=>esc(t.length>38?t.slice(0,38)+'…':t);
-  return `<div class="l hist-amz">📈 <b>Histórico en Amazon</b> (${it.length} producto${it.length===1?'':'s'} con historial): mínimo más bajo <b>${euro(mn.minimo)}</b> (${corto(mn.titulo)}${mn.fecha_minimo?', '+fechaCorta(mn.fecha_minimo):''}) · máximo más alto <b>${euro(mx.maximo)}</b> (${corto(mx.titulo)}${mx.fecha_maximo?', '+fechaCorta(mx.fecha_maximo):''})</div>`;}
+  const uno=it.length===1,de=(x,f)=>uno?(f?` (${fechaCorta(f)})`:''):` (${corto(x.titulo)}${f?', '+fechaCorta(f):''})`;   // de un solo producto, sin repetir su nombre
+  return `<div class="l hist-amz">📈 En Amazon${uno?'':` (${it.length} productos)`}: mínimo <b>${euro(mn.minimo)}</b>${de(mn,mn.fecha_minimo)} · máximo <b>${euro(mx.maximo)}</b>${de(mx,mx.fecha_maximo)}</div>`;}
 function histAmzLista(s){const it=histAmz[s.id]||[];if(!it.length)return '';
   return `<div class="l" style="margin-top:6px"><b>Histórico de Amazon, producto a producto</b></div>`+it.map(x=>`<div class="l">${esc(x.titulo)}: mín <b>${euro(x.minimo)}</b>${x.fecha_minimo?` (${fechaCorta(x.fecha_minimo)})`:''} · máx <b>${euro(x.maximo)}</b>${x.fecha_maximo?` (${fechaCorta(x.fecha_maximo)})`:''}${x.actual!=null?` · ${x.leido&&new Date(x.leido*1000).toDateString()!==new Date().toDateString()?'el '+new Date(x.leido*1000).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})+' (al leer la gráfica)':'hoy'} ${euro(x.actual)}`:''}</div>`).join('');}
 const ORDEN_SEG={creacion:'Orden en que las creaste',recientes:'Las últimas creadas primero',nombre:'Nombre: de la A a la Z',activas:'Activas primero, luego en pausa',proxima:'La próxima en revisarse primero',revisada:'Las que llevan más sin revisarse primero'};
@@ -1312,9 +1352,10 @@ function ordenaSegs(l,modo){const az=(a,b)=>a.nombre.localeCompare(b.nombre,'es'
 const FILTRO_SEG={todas:'Todas',activas:'Activas',pausa:'En pausa'};let segEfectivo='todas';
 let filtroSeg='todas';try{const o=localStorage.getItem('bt-filtro-seg');if(o in FILTRO_SEG)filtroSeg=o;}catch(e){}
 function cabeceraSeg(l){const act=l.filter(s=>s.activo).length,pau=l.length-act,n={todas:l.length,activas:act,pausa:pau};
-  return `<div class="cuenta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>${l.length} búsqueda${l.length===1?'':'s'} vigilada${l.length===1?'':'s'}: ${act} activa${act===1?'':'s'}${pau?`, ${pau} en pausa`:''}</span>
-    <button type="button" class="sec mini" onclick="abreRef('vigiladas',segEfectivo)" title="Lo que encuentran tus vigiladas (las de la pestaña que tienes abierta: todas, activas o en pausa), comparado con lo visto en Amazon">📊 Referencia de Amazon</button></div>
-  ${pau&&act?`<div class="filtro-seg" role="group" aria-label="Mostrar">${Object.entries(FILTRO_SEG).map(([k,v])=>`<button type="button" class="chip ${k===filtroSeg?'on':''}" data-fseg="${k}" aria-pressed="${k===filtroSeg}">${v} · ${n[k]}</button>`).join('')}</div>`:''}
+  const ref=`<button type="button" class="sec mini" onclick="abreRef('vigiladas',segEfectivo)" title="Lo que encuentran tus vigiladas (las de la pestaña que tienes abierta: todas, activas o en pausa), comparado con lo visto en Amazon">📊 Referencia de Amazon</button>`;
+  // con activas y en pausa, las fichas ya dicen cuántas hay de cada: sin repetirlo en otra línea
+  return `<div class="seg-barra">${pau&&act?`<div class="filtro-seg" role="group" aria-label="Mostrar">${Object.entries(FILTRO_SEG).map(([k,v])=>`<button type="button" class="chip ${k===filtroSeg?'on':''}" data-fseg="${k}" aria-pressed="${k===filtroSeg}">${v} · ${n[k]}</button>`).join('')}</div>`
+      :`<span class="cuenta" style="margin:0">${l.length} búsqueda${l.length===1?'':'s'} vigilada${l.length===1?'':'s'}${pau?' (en pausa)':''}</span>`}${ref}</div>
   <div class="orden-res"><label for="seg-orden">Ordenar por</label><select id="seg-orden">${Object.entries(ORDEN_SEG).map(([k,v])=>`<option value="${k}" ${k===ordenSeg?'selected':''}>${v}</option>`).join('')}</select></div>`;}
 function tarjetaSeg(s){
   // lo que manda: tu 🎯 del juego, el de la vigilada o su precio máximo; y nunca por encima del máximo (lo de más ni se mira)
@@ -1334,9 +1375,9 @@ function tarjetaSeg(s){
   ${revisando(s)?`<div class="l">🔄 Revisándose ${duraRevision(s)}</div>`:s.activo?`<div class="l">🔄 Próxima revisión ${proxima(s)}</div>`:''}
   <details><summary>Más detalles</summary>${histAmzLista(s)}${filtros}${extrasSeg(s)}<div class="l">📬 Avisos en: ${esc(canales)}</div>
     <div class="l">⏱️ ${s.activo?`Se revisa sola cada ${String(s.cada_horas).replace('.',',')} h`:'En pausa: no se revisa sola'} · última revisión: ${fecha(s.ultima)}${s.duracion?` (tardó ${minutos(s.duracion)})`:""}</div></details>
-  <div class="acciones">${revisando(s)?'<button class="mini" disabled>Buscando…</button>':`<button class="mini" onclick="revisa(${s.id},this)" title="Busca ya en tus tiendas y te avisa si hay algo">🔄 Buscar ahora</button>`}
+  <div class="acciones">${revisando(s)?'<button class="mini" disabled>Buscando…</button>':`<button class="${s.activo?'':'sec '}mini" onclick="revisa(${s.id},this)" title="Busca ya en tus tiendas y te avisa si hay algo">🔄 Buscar ahora</button>`}
   <button class="sec mini" onclick="editaSeg(${s.id})">✏️ Editar</button>
-  <button class="sec mini" onclick="pausa(${s.id})" title="${s.activo?'Deja de revisarse sola; no se borra nada':'Vuelve a revisarse sola'}">${s.activo?'⏸️ Pausar':'▶️ Reanudar'}</button>
+  <button class="${s.activo?'sec ':''}mini" onclick="pausa(${s.id})" title="${s.activo?'Deja de revisarse sola; no se borra nada':'Vuelve a revisarse sola'}">${s.activo?'⏸️ Pausar':'▶️ Reanudar'}</button>
   <button class="peli mini" onclick="borraSeg(${s.id})">🗑 Borrar</button></div></div>`;}
 function pintaSeg(l){segs=l;
   const abiertos=new Set([...document.querySelectorAll('#seg-lista .seg details[open]')].map(d=>d.dataset.id));   // que repintar no los cierre
@@ -1438,7 +1479,7 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
   if(Array.isArray(vig))segs=vig;
   if(vistosAntes===null)vistosAntes=await vistos(0).catch(()=>0);
   if(document.visibilityState==='visible'&&tabActual==='avisos')vistos(todos.length?Math.max(...todos.map(a=>a.id)):0).catch(()=>{});   // solo si lo estás mirando
-  $('nav-av').textContent='';
+  $('nav-av').textContent='';ponTitulo(0);
   // Un producto, una tarjeta: las variantes de nombre del mismo juego (vienen agrupadas del servidor) van juntas, con la más
   // barata delante; de cada enlace solo cuenta su aviso más reciente (el de antes, si bajó de precio, ya no vale).
   const ultimoPorEnlace=new Map();for(const a of todos){const k=a.seg_id+'|'+a.url;if(!ultimoPorEnlace.has(k))ultimoPorEnlace.set(k,a);}   // vienen del más reciente
@@ -1453,7 +1494,8 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
   // Novedades: los avisos llegados desde que abriste la app siguen marcados hasta que recargues la página
   const banner=nuevos?`<div class="av-banner" role="status">🆕 ${nuevos} producto${nuevos>1?'s':''} con avisos nuevos<small>arriba y resaltado${nuevos>1?'s':''} hasta que recargues la página</small></div>`:'';
   const activas=segs.filter(s=>s.activo&&s.ultima).sort((a,b)=>b.ultima-a.ultima);
-  const busq=activas.length?`<div class="av-busq">🕘 Última búsqueda: ${activas.map(s=>`<b>${esc(s.nombre)}</b> ${fecha(s.ultima)}${/falló/.test(s.estado||'')?' <span class="err">(falló)</span>':''}`).join(' · ')}</div>`:'';
+  const fallo=s=>/falló/.test(s.estado||''),falloAlguna=activas.some(fallo);
+  const busq=activas.length?`<details class="av-busq"><summary>🕘 Última revisión ${relativo(activas[0].ultima)}: ${esc(activas[0].nombre)}${falloAlguna?' · <span class="err">alguna falló</span>':''}</summary>${activas.map(s=>`<div><b>${esc(s.nombre)}</b> · ${fecha(s.ultima)}${fallo(s)?' <span class="err">(falló)</span>':''}</div>`).join('')}</details>`:'';
   const abiertos=new Set([...document.querySelectorAll('#av-lista .av details[open]')].map(d=>d.closest('.av').dataset.g));
   $('av-lista').innerHTML=l.length?banner+busq+`<div class="cuenta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>${l.length} producto${l.length>1?'s':''} (${l.reduce((n,g)=>n+g.items.length,0)} ofertas)${nuevos?` · <b style="color:var(--ac)">${nuevos} con novedades</b>`:''}</span>
     <span style="display:flex;gap:8px"><button type="button" class="sec mini" id="av-ref" title="Cada aviso comparado con lo visto en Amazon, con enlaces a camelcamelcamel y Keepa">📊 Referencia de Amazon</button><button type="button" class="peli mini" id="av-vaciar">Borrar todos</button></span></div>
@@ -1477,7 +1519,9 @@ async function cargaAvisos(){const mia=++avVuelta;const [todos,vig]=await Promis
   if($('av-ref'))$('av-ref').onclick=()=>abreRef('avisos');
   if($('av-vaciar'))$('av-vaciar').onclick=async()=>{if(confirm('¿Quitar todos los avisos de la lista? No volverán a avisarte salvo que bajen más de precio.')){await api('avisos',{accion:'vaciar'});cargaAvisos();aviso('Avisos borrados');}};}
 async function cargaNavAv(){try{const [l,v]=await Promise.all([api('avisos'),vistos(0)]);
-  const n=new Set(l.filter(a=>a.id>v).map(a=>a.grupo||a.id)).size;$('nav-av').textContent=n?String(n):'';}catch(e){}}
+  const n=new Set(l.filter(a=>a.id>v).map(a=>a.grupo||a.id)).size;$('nav-av').textContent=n?String(n):'';ponTitulo(n);}catch(e){}}
+const TITULO=document.title;
+function ponTitulo(n){document.title=n?`(${n}) ${TITULO}`:TITULO;}
 
 /* servicio: reiniciar y cerrar, como en PixelatIA (nunca con un trabajo en marcha) */
 let srv=null;
@@ -1511,22 +1555,34 @@ async function cargaAjustes(){cargaServicio();const a=await api('ajustes');$('a-
   $('a-srv').value=a.smtp_servidor;$('a-pto').value=a.smtp_puerto;$('a-usr').value=a.smtp_usuario;$('a-clv').value=a.smtp_clave;$('a-dst').value=a.correo_destino;
   $('a-nav').checked=!!a.usar_navegador;$('a-navvis').checked=!!a.navegador_visible;$('a-nav').disabled=!a.navegador_disponible;
   if(!a.navegador_disponible)$('a-nav-info').textContent='No disponible: hace falta Chrome o Edge instalado y el complemento Playwright (pip install playwright).';
-  $('a-pin').value=a.pin;$('a-pag').value=a.paginas||3;cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
+  $('a-pin').value=a.pin;$('a-pag').value=a.paginas||3;ajustesGuardados=ajustesClave();pendientes();cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
 async function cargaEstado(){let l=await api('estado_tiendas',{});if(!Array.isArray(l))return;l=porNombre(l,e=>e.nombre||e.host);
-  // arriba solo las que piden atención; las que van bien (o las miras tú), plegadas
-  const bien=e=>!e.bloqueada&&(e.manual||(e.activa&&e.consultas&&e.con_resultados&&!e.sugerir_desactivar));   // las que te bloquearon, siempre a la vista
+  // Por grupos, cada uno con UNA explicación: arriba y abierto lo que pide atención; lo demás, plegado
+  const bloq=porNombre(tiendas.filter(t=>t.bloqueo),t=>nombreT(t.host)),esBloq=e=>e.bloqueada||bloq.some(t=>t.host===e.host);
+  const sinNada=e=>LEVE.test(e.ultimo_error||'');
+  const resto=l.filter(e=>!esBloq(e)&&!e.manual);
+  const falla=resto.filter(e=>e.activa&&e.sugerir_desactivar&&!sinNada(e));
+  const nada=resto.filter(e=>e.activa&&!falla.includes(e)&&e.consultas&&(e.sugerir_desactivar||!e.con_resultados));
+  const off=resto.filter(e=>!e.activa);
+  const ok=l.filter(e=>!esBloq(e)&&!falla.includes(e)&&!nada.includes(e)&&!off.includes(e));
   const envio=e=>!e.envio?'':`<br>Envío${e.envio.suyo?' (según su web)':''}: ${e.envio.coste!=null?euro(e.envio.coste):'?'}${e.envio.gratis_desde!=null?' · gratis desde '+euro(e.envio.gratis_desde):''}`;
-  const fila=e=>`<div class="est"><b>${esc(e.nombre)}${e.bloqueada?' <span class="tag ko">🔒 te bloqueó: sin peticiones</span>':e.activa?'':' <span class="tag">desactivada</span>'}</b>
-    <span class="mut">${e.manual?'La miras tú: no se consulta sola':e.consultas?`${e.con_resultados} de ${e.consultas} consultas con resultados${e.ultimo_ok?' · último resultado '+relativo(e.ultimo_ok):''}`:'Todavía sin consultas'}${e.sugerir_desactivar?(/^(no tiene nada|tiene productos)/.test(e.ultimo_error||'')
-      ?' · <span class="mut">responde bien, pero no ha tenido nada de lo que buscas; desactívala solo si no suele tener tus juegos (acelera las búsquedas)</span>'
-      :' · <span class="err">no ha respondido en sus últimas consultas: conviene desactivarla</span>'):''}${e.ultimo_error&&!e.con_resultados&&!e.manual?`<br>Último problema: ${esc(e.ultimo_error)}`:''}${e.salta_en&&e.salta_en.length?`<br>Las revisiones se la saltan en: ${esc(e.salta_en.join(', '))} (no ha tenido ese juego; se vuelve a mirar cada ${e.vuelve_dias} días)`:''}${envio(e)}</span>
+  const salta=e=>e.salta_en&&e.salta_en.length?`<br>Se la salta${e.salta_en.length===1?'':'n'} ${e.salta_en.length===1?'«'+esc(e.salta_en[0])+'»':e.salta_en.length+' vigiladas'}`:'';
+  const fila=(e,mas='')=>`<div class="est"><b>${esc(e.nombre)}</b>
+    <span class="mut">${e.manual?'La miras tú: no se consulta sola':e.consultas?`${e.con_resultados} de ${e.consultas} con resultados${e.ultimo_ok?' · último '+relativo(e.ultimo_ok):''}`:'Todavía sin consultas'}${mas}${envio(e)}</span>
     ${e.manual?'':`<button type="button" class="${e.activa?'peli':'sec'} mini" data-act="${esc(e.host)}">${e.activa?'Desactivar':'Activar'}</button>`}</div>`;
-  const atencion=l.filter(e=>!bien(e)),ok=l.filter(bien),abierto=$('estado-ok')&&$('estado-ok').open;
-  const bloq=tiendas.filter(t=>t.bloqueo);      // desactivadas porque bloquearon tu conexión: ninguna petición hasta que las reactives
-  $('estado-t').innerHTML=bloq.map(t=>`<div class="est"><b>${esc(nombreT(t.host))} <span class="tag ko">te ha bloqueado</span></b>
-      <span class="mut">Desactivada desde el ${fecha(t.bloqueo.desde)}: cortó tu conexión. BuscaTron ya no le hace ninguna petición (ni para ver si vuelve): cuando la tienda te desbloquee y entres a su web desde casa, reactívala con su chip en «Tus tiendas».</span></div>`).join('')
-    +(atencion.length?atencion.filter(e=>!bloq.some(t=>t.host===e.host)).map(fila).join(''):'<p class="ok">Todas tus tiendas responden bien.</p>')
-    +(ok.length?`<details id="estado-ok" ${abierto?'open':''}><summary>${ok.length} tienda${ok.length===1?'':'s'} sin problemas</summary>${ok.map(fila).join('')}</details>`:'');
+  const abiertos=$('estado-t').dataset.pintado?new Set([...document.querySelectorAll('#estado-t details[open]')].map(d=>d.id)):null;
+  const grupo=(id,tit,expl,filas,n,abierto)=>n?`<details id="${id}" ${(abiertos?abiertos.has(id):abierto)?'open':''}><summary>${tit} <span class="n">${n}</span></summary>${expl?`<p class="ayuda" style="margin:0 0 6px">${expl}</p>`:''}${filas}</details>`:'';
+  const dias=(nada.find(e=>e.vuelve_dias)||{}).vuelve_dias;
+  $('estado-t').innerHTML=(!bloq.length&&!falla.length?'<p class="ok">Todas tus tiendas responden bien.</p>':'')
+    +grupo('est-bloq','🔒 Te han bloqueado','BuscaTron ya no les hace ninguna petición (ni para ver si vuelven). Cuando una te desbloquee y entres a su web desde casa, reactívala con su chip en «Tus tiendas».',
+      bloq.map(t=>`<div class="est"><b>${esc(nombreT(t.host))}</b><span class="mut">Desde el ${fecha(t.bloqueo.desde)}</span></div>`).join(''),bloq.length,true)
+    +grupo('est-falla','⚠️ No responden','No han respondido en sus últimas consultas: conviene desactivarlas, porque ralentizan las búsquedas.',
+      falla.map(e=>fila(e,e.ultimo_error?`<br><span class="err">${esc(e.ultimo_error)}</span>`:'')).join(''),falla.length,true)
+    +grupo('est-nada','💤 Sin nada de lo que buscas',`Responden bien, pero no han tenido nada de lo que buscas. Desactívalas solo si no suelen tener tus juegos: acelera las búsquedas. Las revisiones ya se las saltan en las vigiladas donde no han tenido ese juego${dias?` y vuelven a mirarlo cada ${dias} días`:''}.`,
+      nada.map(e=>fila(e,salta(e))).join(''),nada.length,false)
+    +grupo('est-off','⏸️ Desactivadas','No se consultan. Actívalas si quieres que vuelvan a tus búsquedas.',off.map(e=>fila(e)).join(''),off.length,false)
+    +grupo('est-ok','✅ Sin problemas','',ok.map(e=>fila(e)).join(''),ok.length,false);
+  $('estado-t').dataset.pintado='1';
   document.querySelectorAll('#estado-t [data-act]').forEach(b=>b.onclick=async()=>{const t=tiendas.find(x=>x.host===b.dataset.act);if(!t)return;
     t.activa=!t.activa;await guardaActivas(t);cargaEstado();aviso(t.activa?'Tienda activada: entra en tus búsquedas':'Tienda desactivada: ya no se consulta');});}
 async function cargaOcultos(){const r=await api('ignorar',{});const l=r.ignorados||[];
@@ -1551,10 +1607,19 @@ const ajustesForm=()=>({busqueda_clave:$('a-clave').value.trim(),telegram_token:
   smtp_puerto:Number($('a-pto').value)||587,smtp_usuario:$('a-usr').value,smtp_clave:$('a-clv').value,correo_destino:$('a-dst').value,
   usar_navegador:$('a-nav').checked,navegador_visible:$('a-navvis').checked,pin:$('a-pin').value,paginas:Number($('a-pag').value)||3});
 const msg=(t,ok)=>{$('a-msg').className=ok?'ok':'err';$('a-msg').textContent=t;};
-$('a-guardar').onclick=async()=>{const r=await api('ajustes',ajustesForm());if(r.error)return msg(r.error,false);msg('Ajustes guardados.',true);aviso('Ajustes guardados');};
+// «Tienes cambios sin guardar»: el botón Guardar queda al final de una página larga, y un cambio sin guardar se perdía en silencio
+let ajustesGuardados=null;
+const ajustesClave=()=>JSON.stringify(ajustesForm());
+function pendientes(){const p=ajustesGuardados!==null&&ajustesClave()!==ajustesGuardados;$('a-pend').hidden=!(p&&tabActual==='ajustes');return p;}
+['a-token','a-chat','a-srv','a-pto','a-usr','a-clv','a-dst','a-pag','a-pin','a-clave','a-nav','a-navvis'].forEach(i=>{$(i).addEventListener('input',pendientes);$(i).addEventListener('change',pendientes);});
+$('a-guardar').onclick=async()=>{const r=await api('ajustes',ajustesForm());if(r.error)return msg(r.error,false);ajustesGuardados=ajustesClave();pendientes();msg('Ajustes guardados.',true);aviso('Ajustes guardados');};
+$('a-pend-ok').onclick=()=>$('a-guardar').click();
+document.querySelectorAll('.indice [data-sec]').forEach(b=>b.onclick=()=>{const c=$(b.dataset.sec);if(c&&!c.classList.contains('oculto'))c.scrollIntoView({behavior:'smooth',block:'start'});});
 $('a-det').onclick=async()=>{const r=await api('detectar_chat',{telegram_token:$('a-token').value});
-  if(r.error)return msg(r.error,false);$('a-chat').value=r.telegram_chat;msg('Chat encontrado y guardado. Pulsa «Enviar prueba» para comprobarlo.',true);};
-async function prueba(canal){const g=await api('ajustes',ajustesForm());if(g.error)return msg(g.error,false);const r=await api('prueba_aviso',{canales:[canal]});
+  if(r.error)return msg(r.error,false);$('a-chat').value=r.telegram_chat;
+  if(ajustesGuardados!==null){const g=JSON.parse(ajustesGuardados);g.telegram_token=$('a-token').value;g.telegram_chat=r.telegram_chat;ajustesGuardados=JSON.stringify(g);}pendientes();   // ya guardados
+  msg('Chat encontrado y guardado. Pulsa «Enviar prueba» para comprobarlo.',true);};
+async function prueba(canal){const g=await api('ajustes',ajustesForm());if(g.error)return msg(g.error,false);ajustesGuardados=ajustesClave();pendientes();const r=await api('prueba_aviso',{canales:[canal]});
   const e=r.error||r[canal];msg(e?e:'Mensaje de prueba enviado: debería llegarte en unos segundos.',!e);}
 $('a-prueba-tg').onclick=()=>prueba('telegram');$('a-prueba-co').onclick=()=>prueba('correo');
 

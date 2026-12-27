@@ -55,7 +55,7 @@ def limpia(dias=180, ahora=None):
         borradas["importados"] = c.execute("DELETE FROM importados WHERE ts < ?", (ahora - 7 * 86400,)).rowcount
         borradas["recordatorios"] = c.execute("DELETE FROM recordatorios WHERE ts_importado < ?", (ahora - 7 * 86400,)).rowcount
         # un aviso quitado solo sirve para no repetirlo durante 30 días (seguimiento.REAVISO_DIAS)
-        borradas["avisos"] = c.execute("DELETE FROM avisos WHERE oculto IN (1, 2) AND ts < ?", (ahora - 60 * 86400,)).rowcount
+        borradas["avisos"] = c.execute("DELETE FROM avisos WHERE oculto IN (1, 2, 3) AND ts < ?", (ahora - 60 * 86400,)).rowcount
         borradas["estado_tiendas"] = c.execute("""DELETE FROM estado_tiendas WHERE rowid NOT IN (
             SELECT rid FROM (SELECT rowid rid, ROW_NUMBER() OVER (PARTITION BY host ORDER BY ts DESC) n FROM estado_tiendas) WHERE n <= 30) AND ts < ?""", (ahora - 40 * 86400,)).rowcount
     return borradas

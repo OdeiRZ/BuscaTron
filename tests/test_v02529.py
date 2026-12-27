@@ -359,7 +359,8 @@ class RevisionIndependiente(AvisoQueSube):
         self._limpia(sid, seg, 28)                                    # baja de lo avisado: aviso nuevo, a 28
         self.assertEqual(tuple(self._fila())[:2], (28, 28))
         with bd.conecta() as c:                                       # el de 30 queda oculto: recuerda que avisó
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM avisos WHERE oculto=1").fetchone()[0], 1)
+            # (v0.25.64: con su propia marca, 3: lo ocultó BuscaTron, no tú)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM avisos WHERE oculto=3").fetchone()[0], 1)
 
     def test_vuelve_a_estar_disponible_sigue_al_subir(self):
         sid, seg = self._vig(pmax="")
@@ -1730,6 +1731,55 @@ class SeptimaRevisionCompleta26(RevisionIndependiente):
                 telegram_bot._bucle()
         self.assertIn("/revisar", dicho[-1])
         telegram_bot.ultimo_chat = telegram_bot.escuchando = None
+
+
+class OctavaRevisionCompleta27(RevisionIndependiente):
+    """v0.25.64: octava revisión del código completo (27/12)."""
+
+    def _filas(self):
+        with bd.conecta() as c:
+            return [dict(r) for r in c.execute("SELECT id, oculto FROM avisos ORDER BY id")]
+
+    def test_el_aviso_que_sustituye_buscatron_no_es_uno_que_quitaste_tu(self):
+        sid, seg = self._vig()
+        ahora = time.time()
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        with bd.conecta() as c:                                       # baja a 25: el nuevo sustituye al de 30
+            self.assertTrue(seguimiento._apunta_aviso(c, sid, {"url": "u", "tienda": "a.es", "titulo": "X", "precio": 25}, ahora))
+        self.assertEqual(self._filas()[0]["oculto"], 3)
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None}}, ahora)   # listado entero sin él
+        self.assertEqual(self._filas(), [])                           # se va: al volver con stock, sí avisa
+        self._pon_aviso(sid, 30, ts=ahora - 3600)
+        with bd.conecta() as c:
+            c.execute("UPDATE avisos SET oculto=1")                   # este sí lo quitaste tú
+        seguimiento.limpia_avisos(sid, [], {"a.es": {"encontrados": 5, "error": None}}, ahora)
+        self.assertEqual(len(self._filas()), 1)
+
+    def test_una_direccion_generica_vacia_no_tapa_que_no_se_encontro_su_buscador(self):
+        pedidas = []
+
+        def get(u):
+            pedidas.append(u)
+            if u.endswith("/"):
+                return 200, "<html>portada</html>"
+            return (200, "<html>nada</html>") if len(pedidas) == 2 else (404, "")
+        with mock.patch.object(motor.descubre, "plantilla", lambda html, base: None), mock.patch.object(motor.time, "sleep"):
+            items, err = motor._intenta({"host": "t.es"}, "vantage", get)
+        self.assertIn("(error 404)", err)
+
+    def test_sin_buscador_chrome_lo_intenta_una_vez_y_no_en_cada_busqueda(self):
+        motor._sin_chrome.clear()
+        con_chrome = []
+
+        def intenta(t, consulta, get, *a):
+            if get is not motor.fetch.get:
+                con_chrome.append(1)
+            return [], "no encuentra la página de búsqueda (error 404)"
+        with mock.patch.object(motor, "_intenta", intenta):
+            for _ in range(3):
+                motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
+        self.assertEqual(len(con_chrome), 1)                          # la primera vez sí; luego, unos días sin repetirlo
+        motor._sin_chrome.clear()
 
 
 if __name__ == "__main__":

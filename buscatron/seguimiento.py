@@ -224,6 +224,7 @@ def limpia_avisos(seg_id, res, informe, desde=None):
             if r["url"] in vivas or (r["tienda"], r["titulo"]) in nombres or intocable:
                 continue
             if r["oculto"] == 1:       # lo quitaste tú: «no se repetirá salvo que baje más de precio», también si vuelve
+                # (los que oculta BuscaTron, oculto=3, siguen la regla de los demás)
                 if time.time() - (r["ts"] or 0) >= REAVISO_DIAS * 86400:
                     c.execute("DELETE FROM avisos WHERE id=?", (r["id"],))
                 continue
@@ -298,7 +299,7 @@ def _apunta_aviso(c, seg_id, x, ts):
         return False
     c.execute("DELETE FROM avisos WHERE seg_id=? AND url=? AND pendiente=1 AND oculto IN (0, 2)", (seg_id, x["url"]))   # lo sustituye el nuevo
     # los anteriores del mismo producto en esa tienda dejan de verse: si no, al quitar el nuevo reaparecía el viejo (más caro)
-    c.execute("UPDATE avisos SET oculto=1 WHERE seg_id=? AND oculto IN (0, 2) AND ts<? AND (url=? OR (tienda=? AND titulo=?))",
+    c.execute("UPDATE avisos SET oculto=3 WHERE seg_id=? AND oculto IN (0, 2) AND ts<? AND (url=? OR (tienda=? AND titulo=?))",
               (seg_id, ts, x["url"], x.get("tienda"), x.get("titulo")))     # solo de revisiones anteriores
     return True
 
@@ -951,7 +952,7 @@ def limpia_avisos_por_filtros(seg_id):
         # por encima del objetivo nuevo: se ocultan (no se borran), así se recuerda que ya avisó y no se repite si vuelves a subirlo
         caros = [r["id"] for r in filas if r["id"] not in malos and not r["oculto"] and _fuera_de_objetivo(seg, r)]
         c.executemany("DELETE FROM avisos WHERE id=?", [(i,) for i in malos])
-        c.executemany("UPDATE avisos SET oculto=1 WHERE id=?", [(i,) for i in caros])
+        c.executemany("UPDATE avisos SET oculto=3 WHERE id=?", [(i,) for i in caros])     # los oculta BuscaTron, no tú
     return len(malos) + len(caros)
 
 
