@@ -3,6 +3,13 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.70] - 2026-12-30
+
+### Documentación
+- README al día con la v0.25.69: cómo cuenta el estado de las tiendas un fallo suelto y la espera tras un fallo, qué tiendas salen en «💤 Sin nada», chips al día si una tienda te bloquea o la reactivas desde otro sitio, y la línea plegable de «Última revisión» en Avisos.
+- Pruebas: 923 (antes decía 383), sin red y sin tocar tus datos; también cubren el estado de cada tienda, los rechazos y bloqueos y el navegador.
+- Revisado en la duodécima revisión y sin cambios, a propósito: con solo direcciones genéricas, un 404 gana a una página sin productos (si no, una tienda cuyo buscador no se encontró se escondería como «no tiene nada»; se arregla sola en cuanto una búsqueda da resultados), y un aviso que oculta BuscaTron al bajar el objetivo se retira si el producto se agota, como cualquier otro (al volver, es noticia).
+
 ## [0.25.69] - 2026-12-30
 
 ### Corregido (duodécima revisión: lo cambiado en la v0.25.64 a la v0.25.68)

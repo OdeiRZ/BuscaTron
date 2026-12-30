@@ -6,7 +6,7 @@ Buscador y vigilante de precios **local** para tiendas online españolas, centra
 - **Datos en vivo**: no usa cachés ni comparadores intermedios, así que el precio es el que ves en la tienda.
 - **Tus datos se quedan en tu equipo**: lista de tiendas, historial y tokens se guardan en archivos locales que no se suben al repositorio.
 
-> Estado: **versión funcional** (v0.25.69). Consulta el [CHANGELOG](CHANGELOG.md).
+> Estado: **versión funcional** (v0.25.70). Consulta el [CHANGELOG](CHANGELOG.md).
 
 ## En el móvil y en el PC
 
@@ -82,7 +82,7 @@ Pulsa «Vigilar esta búsqueda» (o crea una en la pestaña Vigiladas) y deja qu
 - **🔄 Buscar ahora** (una revisión inmediata, con sus avisos; no quita la pausa), **⏸️ Pausar / ▶️ Reanudar** (al reanudar, si ya le tocaba, se revisa en menos de un minuto), editar y borrar (al borrar un seguimiento se borran también sus avisos; el historial de precios se conserva).
 
 ### 🔔 Avisos
-Lista de todo lo que ha saltado, con el motivo, la tienda, el enlace y el historial (📈). Se puede **ordenar** por fecha, por precio (de menor a mayor o al revés), por nombre o por tienda, y recuerda tu elección. Un contador rojo en la pestaña indica los nuevos.
+Lista de todo lo que ha saltado, con el motivo, la tienda, el enlace y el historial (📈). Se puede **ordenar** por fecha, por precio (de menor a mayor o al revés), por nombre o por tienda, y recuerda tu elección. Un contador rojo en la pestaña indica los nuevos. Arriba, en una línea plegable, cuándo fue la última revisión: ábrela para ver la de cada vigilada y si alguna falló.
 
 Cada revisión **retira los avisos que ya no cumplen tu búsqueda** (porque se agotó, es una preventa, está en otro idioma o salió de tu rango de precio), siempre que la tienda haya respondido: si una web falla (sin conexión, captcha, error), no se borra nada de esa tienda; si responde pero ya no tiene el producto, su aviso se retira. Los avisos largos de Telegram se parten en varios mensajes (el límite de Telegram es de 4096 caracteres). Si un producto vuelve a estar disponible a un precio que cumple, avisa de nuevo. Con «Vaciar avisos» puedes limpiar la lista a mano, o quitar uno solo con la **✕** de su tarjeta: se oculta de la lista pero BuscaTron recuerda que ya te avisó, así que no vuelve a avisar de ese producto salvo que baje más de precio (o pasen 30 días).
 
@@ -102,7 +102,7 @@ El histórico propio de Amazon empieza con tus búsquedas (desde el 6/11/2026) y
 - **🏪 Tus tiendas**: fichas para incluir o no cada tienda en las búsquedas, «＋ Añadir una tienda» (basta con su web) y «✎ Editar o quitar tiendas» con un buscador para encontrarla. Ordenadas por nombre. En Buscar solo queda la línea «Buscando en X de Y tiendas · Gestionar tiendas».
 - **Búsqueda**: páginas que se leen por tienda por defecto. El aviso de espera depende de cuántas tiendas tienes activas (con 70, de 2 a 4 minutos).
 - **Arranque con Windows**: interruptor para iniciar BuscaTron al encender el equipo.
-- **Estado de las tiendas**, por grupos y con una sola explicación por grupo: **🔒 te han bloqueado** (desde cuándo) y **⚠️ no responden** (las que fallan en dos ocasiones distintas o más; un fallo suelto no cuenta), abiertos; **💤 sin nada de lo que buscas** (responden, pero sin tus juegos: desactívala solo si no suele tenerlos), **⏸️ desactivadas** y **✅ sin problemas**, plegados. De cada tienda: cuántas de sus últimas 10 consultas dieron resultados, cuándo fue el último y, si lo hay, su último problema, con un botón para activarla o desactivarla.
+- **Estado de las tiendas**, por grupos y con una sola explicación por grupo: **🔒 te han bloqueado** (desde cuándo) y **⚠️ no responden** (las que fallan en dos ocasiones distintas seguidas o más; un fallo suelto no cuenta y se ve como su último problema), abiertos; **💤 sin nada de lo que buscas** (han respondido, pero sin tus juegos: desactívala solo si no suele tenerlos; de una que solo ha fallado no se sabe, así que no sale aquí), **⏸️ desactivadas** y **✅ sin problemas**, plegados. De cada tienda: cuántas de sus últimas 10 consultas dieron resultados (la espera tras un fallo, «se volverá a probar…», no cuenta como consulta), cuándo fue el último y, si lo hay, su último problema, con un botón para activarla o desactivarla. Si una tienda te bloquea, o la reactivas desde otro sitio (el móvil), su chip de «Tus tiendas» se pone al día al abrir Ajustes, sin recargar.
 - **Productos ocultos**, para volver a mostrarlos.
 - **Objetivos por producto** (🎯), para quitarlos.
 - **Telegram** y **correo (SMTP)** para recibir los avisos, con botón de prueba.
@@ -324,7 +324,7 @@ permitir_acceso_movil.bat     abre el cortafuegos para tu red local (pide admini
 python -m unittest discover -s tests
 ```
 
-383 pruebas, sin red. Cubren las reglas de aviso (objetivo de la búsqueda y del producto, media histórica, no repetir, reaviso, limpieza de obsoletos, tienda caída frente a tienda sin el producto), qué vigilada cubre cada objetivo, editar o borrar una vigilada mientras se revisa, el historial por producto, las órdenes del bot y los mensajes largos de Telegram, la escritura segura de los archivos y los cambios de tiendas durante una búsqueda, los errores del servidor, el tope de páginas y las revisiones que fallan, los precios con punto de miles, el extractor (precios tachados y con descuento, tarjetas que no se mezclan con la siguiente, texto oculto, títulos recortados, preventas, estados de segunda mano, páginas siguientes, datos de producto, envío), el motor (paginación, filtros, total con envío, mínimo histórico, historial), la búsqueda abierta, el filtro de IP y el PIN, la importación a mano y las búsquedas guardadas.
+923 pruebas, sin red (ninguna hace peticiones a las tiendas, ni toca tu `tiendas.json` o tu `config.json`). Cubren las reglas de aviso (objetivo de la búsqueda y del producto, media histórica, no repetir, reaviso, limpieza de obsoletos, tienda caída frente a tienda sin el producto), qué vigilada cubre cada objetivo, editar o borrar una vigilada mientras se revisa, el historial por producto, las órdenes del bot y los mensajes largos de Telegram, la escritura segura de los archivos y los cambios de tiendas durante una búsqueda, los errores del servidor, el tope de páginas y las revisiones que fallan, los precios con punto de miles, el extractor (precios tachados y con descuento, tarjetas que no se mezclan con la siguiente, texto oculto, títulos recortados, preventas, estados de segunda mano, páginas siguientes, datos de producto, envío), el motor (paginación, filtros, total con envío, mínimo histórico, historial), la búsqueda abierta, el filtro de IP y el PIN, la importación a mano y las búsquedas guardadas, el estado de cada tienda (fallos seguidos, esperas tras un fallo), los rechazos y bloqueos (una tienda que te bloquea no recibe ninguna petición) y el navegador.
 
 ## Limitaciones conocidas
 
