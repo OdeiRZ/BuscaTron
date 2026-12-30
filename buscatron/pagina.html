@@ -366,7 +366,7 @@ body:has(#a-pend:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-b
   #t-buscar>#out{grid-column:2;grid-row:1/span 2}
   .solo-movil{display:none}
   #seg-lista,#av-lista{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-  #seg-lista>.cuenta,#seg-lista>.orden-res,#seg-lista>.seg-barra,#seg-lista>.vacio-msg,#av-lista>.cuenta,#av-lista>.orden-av,#av-lista>.vacio-msg{grid-column:1/-1}
+  #seg-lista>.cuenta,#seg-lista>.orden-res,#seg-lista>.seg-barra,#seg-lista>.vacio-msg,#av-lista>.cuenta,#av-lista>.orden-av,#av-lista>.vacio-msg,#av-lista>.av-busq,#av-lista>.av-banner{grid-column:1/-1}
   #seg-lista>.card,#av-lista>.gr{margin-bottom:0}
   #seg-lista>.orden-res,#av-lista>.orden-av{max-width:420px;margin-bottom:0}
   #t-ajustes:not(.oculto){columns:2;column-gap:16px}
@@ -622,9 +622,10 @@ const fecha=t=>t?new Date(t*1000).toLocaleString('es-ES',{day:'2-digit',month:'2
 // veces da igual.
 const sinReintento=(ruta,c)=>c!==undefined&&(ruta==='prueba_aviso'||ruta==='servicio'||(ruta==='seguimientos'&&(c.accion||'guardar')==='guardar'&&!c.id));
 const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefined?{}:{method:'POST',body:JSON.stringify(cuerpo)});
-  let r;try{r=await pide();}catch(e){if(sinReintento(ruta,cuerpo))return {error:'No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo'};
+  // local: el error es de aquí (sin conexión, respuesta rara), no se sabe si BuscaTron llegó a hacer algo
+  let r;try{r=await pide();}catch(e){if(sinReintento(ruta,cuerpo))return {error:'No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo',local:true};
     await new Promise(z=>setTimeout(z,1200));r=await pide();}
-  try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`};}};
+  try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`,local:true};}};
 let tiendas=[],segs=[],tt;
 function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);
   tt=setTimeout(()=>e.classList.remove('v'),Math.min(8000,Math.max(2600,String(t).length*60)));}     // ~60 ms por letra: da tiempo a leerlo
@@ -883,7 +884,7 @@ function abreTodas(urls){let bloq=0;urls.forEach(u=>{const w=window.open(u,'_bla
 // «Tiendas sin resultados»: agrupadas por motivo (antes, una línea por tienda: 59 líneas casi iguales), los problemas primero
 const LEVE=/^(no tiene nada|tiene productos)/;
 function fallosHtml(inf){const g=new Map();
-  Object.entries(inf).filter(([h,i])=>i.error).forEach(([h,i])=>{const k=i.error.replace(/\d+([.,]\d+)?/g,'#');   // «dentro de 20 min» y «de 4 h», juntas
+  Object.entries(inf).filter(([h,i])=>i.error).forEach(([h,i])=>{const k=i.error.replace(/\d+([.,]\d+)?( min| h\b)?/g,'#');   // «dentro de 20 min» y «de 4 h», juntas
     if(!g.has(k))g.set(k,{txt:new Set(),hs:[]});g.get(k).txt.add(i.error);g.get(k).hs.push(nombreT(h));});
   const l=[...g.values()].map(x=>{const t=[...x.txt][0],et=x.txt.size===1?t:t.split(/[;(]/)[0].trim();
     return {et:et.charAt(0).toUpperCase()+et.slice(1),hs:x.hs.sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})),leve:LEVE.test(t)};});
@@ -1566,18 +1567,19 @@ async function cargaAjustes(){cargaServicio();const a=await api('ajustes');
   if(!sucio)ajustesGuardados=ajustesClave();pendientes();cargaRed();cargaArranque();cargaEstado();cargaOcultos();cargaObjetivos();}
 const estadoAbierto={};      // los grupos que abriste o cerraste tú: se respeta al volver a pintarlos
 async function cargaEstado(){const ver=tiendasVer;let l=await api('estado_tiendas',{});if(!Array.isArray(l))return;l=porNombre(l,e=>e.nombre||e.host);
-  // una tienda que te ha bloqueado con la página abierta: su chip, apagado (si nada ha cambiado la lista mientras tanto)
+  // una tienda que te ha bloqueado, o que reactivaste en otro sitio (el móvil), con la página abierta: su chip, al día
+  // (si nada ha cambiado la lista mientras tanto)
   if(ver===tiendasVer){let cambia=false;l.forEach(e=>{const t=tiendas.find(x=>x.host===e.host);
-      if(t&&e.bloqueada&&!t.bloqueo){t.bloqueo={desde:e.bloqueo_desde};t.activa=false;cambia=true;}});if(cambia)pintaChips();}
+      if(t&&e.bloqueada!==!!t.bloqueo){if(e.bloqueada)t.bloqueo={desde:e.bloqueo_desde};else delete t.bloqueo;t.activa=e.activa;cambia=true;}});if(cambia)pintaChips();}
   // Por grupos, cada uno con UNA explicación: arriba y abierto lo que pide atención; lo demás, plegado
-  // lo dice el servidor, al día (una tienda puede haberte bloqueado con la página abierta)
-  const bt=h=>tiendas.find(t=>t.host===h)||{},esBloq=e=>!!(e.bloqueada||bt(e.host).bloqueo),bloq=l.filter(esBloq);
-  const desde=e=>e.bloqueo_desde||(bt(e.host).bloqueo||{}).desde;
+  // lo dice el servidor, al día (una tienda puede haberte bloqueado o desbloqueado con la página abierta)
+  const esBloq=e=>!!e.bloqueada,bloq=l.filter(esBloq),desde=e=>e.bloqueo_desde;
   const mal=e=>!!e.ultimo_error&&!LEVE.test(e.ultimo_error);         // su último problema no es «no tiene nada»
   const resto=l.filter(e=>!esBloq(e)&&!e.manual);
-  // falla de verdad: dos consultas seguidas o más (un fallo suelto no), aunque hace tiempo diera resultados
-  const falla=resto.filter(e=>e.activa&&((e.fallos_seguidos||0)>=2||(e.sugerir_desactivar&&mal(e))));
-  const nada=resto.filter(e=>e.activa&&!falla.includes(e)&&e.consultas&&(e.sugerir_desactivar||!e.con_resultados));
+  // falla de verdad: en dos ocasiones seguidas o más (un fallo suelto no), aunque hace tiempo diera resultados
+  const falla=resto.filter(e=>e.activa&&(e.fallos_seguidos||0)>=2);
+  // sin nada: respondieron, pero sin lo que buscas (de una que solo ha fallado no se sabe si lo tiene)
+  const nada=resto.filter(e=>e.activa&&!falla.includes(e)&&e.respondidas&&(e.sugerir_desactivar||!e.con_resultados));
   const off=resto.filter(e=>!e.activa);
   const ok=l.filter(e=>!esBloq(e)&&!falla.includes(e)&&!nada.includes(e)&&!off.includes(e));
   const envio=e=>!e.envio?'':`<br>Envío${e.envio.suyo?' (según su web)':''}: ${e.envio.coste!=null?euro(e.envio.coste):'?'}${e.envio.gratis_desde!=null?' · gratis desde '+euro(e.envio.gratis_desde):''}`;
@@ -1587,7 +1589,7 @@ async function cargaEstado(){const ver=tiendasVer;let l=await api('estado_tienda
     ${e.manual?'':`<button type="button" class="${e.activa?'peli':'sec'} mini" data-act="${esc(e.host)}">${e.activa?'Desactivar':'Activar'}</button>`}</div>`;
   const grupo=(id,tit,expl,filas,n,abierto)=>n?`<details id="${id}" ${(id in estadoAbierto?estadoAbierto[id]:abierto)?'open':''}><summary>${tit} <span class="n">${n}</span></summary>${expl?`<p class="ayuda" style="margin:0 0 6px">${expl}</p>`:''}${filas}</details>`:'';
   const dias=(nada.find(e=>e.vuelve_dias)||{}).vuelve_dias;
-  const bien=!bloq.length&&!falla.length&&!nada.some(mal);
+  const bien=!bloq.length&&!resto.some(e=>e.activa&&e.fallos_seguidos);     // la última consulta de cada una, respondida
   $('estado-t').innerHTML=(bien?'<p class="ok">Todas tus tiendas responden bien.</p>':'')
     +grupo('est-bloq','🔒 Te han bloqueado','BuscaTron ya no les hace ninguna petición (ni para ver si vuelven). Cuando una te desbloquee y entres a su web desde casa, reactívala con su chip en «Tus tiendas».',
       bloq.map(e=>`<div class="est"><b>${esc(e.nombre)}</b><span class="mut">${desde(e)?'Desde el '+fecha(desde(e)):'Sin peticiones'}</span></div>`).join(''),bloq.length,true)
@@ -1627,14 +1629,17 @@ let ajustesGuardados=null;
 const ajustesClave=()=>JSON.stringify(ajustesForm());
 function pendientes(){const p=ajustesGuardados!==null&&ajustesClave()!==ajustesGuardados;$('a-pend').hidden=!(p&&tabActual==='ajustes');return p;}
 ['a-token','a-chat','a-srv','a-pto','a-usr','a-clv','a-dst','a-pag','a-pin','a-clave','a-nav','a-navvis'].forEach(i=>{$(i).addEventListener('input',pendientes);$(i).addEventListener('change',pendientes);});
-$('a-guardar').onclick=async()=>{const r=await api('ajustes',ajustesForm());if(r.error)return msg(r.error,false);ajustesGuardados=ajustesClave();pendientes();msg('Ajustes guardados.',true);aviso('Ajustes guardados');};
+// lo guardado es lo que se envió (no lo que hay al volver la respuesta: lo cambiado mientras tanto sigue pendiente)
+$('a-guardar').onclick=async()=>{const k=ajustesClave(),r=await api('ajustes',JSON.parse(k));if(r.error)return msg(r.error,false);ajustesGuardados=k;pendientes();msg('Ajustes guardados.',true);aviso('Ajustes guardados');};
 $('a-pend-ok').onclick=()=>$('a-guardar').click();
 document.querySelectorAll('.indice [data-sec]').forEach(b=>b.onclick=()=>{const c=$(b.dataset.sec);if(c&&!c.classList.contains('oculto'))c.scrollIntoView({behavior:'smooth',block:'start'});});
-$('a-det').onclick=async()=>{const r=await api('detectar_chat',{telegram_token:$('a-token').value});
-  if(r.error)return msg(r.error,false);$('a-chat').value=r.telegram_chat;
-  if(ajustesGuardados!==null){const g=JSON.parse(ajustesGuardados);g.telegram_token=$('a-token').value;g.telegram_chat=r.telegram_chat;ajustesGuardados=JSON.stringify(g);}pendientes();   // ya guardados
+$('a-det').onclick=async()=>{const tok=$('a-token').value,r=await api('detectar_chat',{telegram_token:tok});
+  // BuscaTron guarda el token antes de buscar el chat: queda guardado también si no lo encuentra
+  if(ajustesGuardados!==null&&!r.local){const g=JSON.parse(ajustesGuardados);g.telegram_token=tok;if(!r.error)g.telegram_chat=r.telegram_chat;ajustesGuardados=JSON.stringify(g);}
+  if(r.error){pendientes();return msg(r.error,false);}
+  $('a-chat').value=r.telegram_chat;pendientes();
   msg('Chat encontrado y guardado. Pulsa «Enviar prueba» para comprobarlo.',true);};
-async function prueba(canal){const g=await api('ajustes',ajustesForm());if(g.error)return msg(g.error,false);ajustesGuardados=ajustesClave();pendientes();const r=await api('prueba_aviso',{canales:[canal]});
+async function prueba(canal){const k=ajustesClave(),g=await api('ajustes',JSON.parse(k));if(g.error)return msg(g.error,false);ajustesGuardados=k;pendientes();const r=await api('prueba_aviso',{canales:[canal]});
   const e=r.error||r[canal];msg(e?e:'Mensaje de prueba enviado: debería llegarte en unos segundos.',!e);}
 $('a-prueba-tg').onclick=()=>prueba('telegram');$('a-prueba-co').onclick=()=>prueba('correo');
 

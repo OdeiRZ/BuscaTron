@@ -1769,6 +1769,7 @@ class OctavaRevisionCompleta27(RevisionIndependiente):
 
     def test_sin_buscador_chrome_lo_intenta_una_vez_y_no_en_cada_busqueda(self):
         motor._sin_chrome.clear()
+        self.addCleanup(motor._sin_chrome.clear)
         con_chrome = []
 
         def intenta(t, consulta, get, *a):
@@ -1779,7 +1780,6 @@ class OctavaRevisionCompleta27(RevisionIndependiente):
             for _ in range(3):
                 motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
         self.assertEqual(len(con_chrome), 1)                          # la primera vez sí; luego, unos días sin repetirlo
-        motor._sin_chrome.clear()
 
 
 class NovenaRevision27(RevisionIndependiente):
@@ -1806,6 +1806,7 @@ class NovenaRevision27(RevisionIndependiente):
 
     def test_un_fallo_pasajero_de_chrome_no_lo_aparta_tres_dias(self):
         motor._sin_chrome.clear()
+        self.addCleanup(motor._sin_chrome.clear)
 
         def intenta(t, consulta, get, *a):
             if get is motor.fetch.get:
@@ -1814,7 +1815,6 @@ class NovenaRevision27(RevisionIndependiente):
         with mock.patch.object(motor, "_intenta", intenta):
             motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
         self.assertNotIn("t.es", motor._sin_chrome)
-        motor._sin_chrome.clear()
 
 
 class DecimaRevision27(RevisionIndependiente):
@@ -1822,13 +1822,13 @@ class DecimaRevision27(RevisionIndependiente):
 
     def test_sin_buscador_y_chrome_sin_productos_se_pausa(self):
         motor._sin_chrome.clear()
+        self.addCleanup(motor._sin_chrome.clear)
 
         def intenta(t, consulta, get, *a):
             return [], ("no encuentra la página de búsqueda (error 404)" if get is motor.fetch.get else motor.SIN_COINCIDENCIAS)
         with mock.patch.object(motor, "_intenta", intenta):
             motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
         self.assertIn("t.es", motor._sin_chrome)                     # respuesta clara de Chrome: unos días sin repetirlo
-        motor._sin_chrome.clear()
 
     def test_fallos_seguidos(self):
         # v0.25.67: la espera tras un fallo no es una consulta, y un mismo corte (fallos a menos de 30 min) cuenta una vez
@@ -1847,6 +1847,53 @@ class DecimaRevision27(RevisionIndependiente):
         self.assertEqual(e["t.es"]["bloqueo_desde"], 1234.0)
         self.assertIsNone(e["u.es"]["bloqueo_desde"])
         self.assertEqual(e["u.es"]["fallos_seguidos"], 0)
+
+
+class DuodecimaRevision30(RevisionIndependiente):
+    """v0.25.69: duodécima revisión (lo cambiado en la v0.25.64 a la v0.25.68)."""
+
+    def test_genericas_vacias_y_un_500_dan_lo_mismo_en_cualquier_orden(self):
+        for orden in ([200, 200, 200, 500], [500, 200, 200, 200]):
+            it = iter(orden)
+
+            def get(u):
+                return (200, "<html>portada</html>") if u.endswith("/") else (next(it), "<html>nada</html>")
+            with mock.patch.object(motor.descubre, "plantilla", lambda html, base: None), mock.patch.object(motor.time, "sleep"):
+                items, err = motor._intenta({"host": "t.es"}, "vantage", get)
+            self.assertTrue(err.startswith(motor.SIN_COINCIDENCIAS), (orden, err))
+
+    def test_una_portada_con_404_no_es_que_no_tenga_buscador(self):
+        motor._sin_chrome.clear()
+        self.addCleanup(motor._sin_chrome.clear)
+        con_chrome = []
+
+        def intenta(t, consulta, get, *a):
+            if get is not motor.fetch.get:
+                con_chrome.append(1)
+            return [], "su web no responde bien (error 404)"              # lo que da _candidatas si su portada no está
+        with mock.patch.object(motor, "_intenta", intenta):
+            for _ in range(2):
+                motor._tienda_consulta({"host": "t.es"}, "x", {"visible": False}, 1, False)
+        self.assertNotIn("t.es", motor._sin_chrome)
+        self.assertEqual(len(con_chrome), 2)
+
+    def test_la_espera_tras_un_fallo_no_se_apunta_como_consulta(self):
+        motor.registra_estado({"t.es": {"brutos": 0, "error": motor.ESPERA_CAIDA + " dentro de 9 min"},
+                               "u.es": {"brutos": 0, "error": "su web no responde bien (error 500)"}}, "x")
+        with bd.conecta() as c:
+            self.assertEqual([r["host"] for r in c.execute("SELECT host FROM estado_tiendas")], ["u.es"])
+
+    def test_el_estado_no_cuenta_las_esperas_de_antes_y_dice_cuantas_respondio(self):
+        tiendas.guarda([{"host": "t.es", "activa": True}, {"host": "u.es", "activa": True}])
+        with bd.conecta() as c:
+            c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", [
+                ("t.es", 100, "x", 0, motor.SIN_COINCIDENCIAS), ("t.es", 200, "x", 0, "su web no responde bien (error 500)"),
+                ("t.es", 300, "x", 0, motor.ESPERA_CAIDA + " dentro de 9 min"), ("t.es", 400, "x", 0, motor.ESPERA_CAIDA + " dentro de 1 h"),
+                ("u.es", 100, "x", 3, ""), ("u.es", 200, "x", 0, "su web no responde bien (error 500)")])
+        e = {x["host"]: x for x in motor.estado_tiendas()}
+        self.assertEqual((e["t.es"]["consultas"], e["t.es"]["respondidas"]), (2, 1))
+        self.assertEqual(e["t.es"]["ultimo_error"], "su web no responde bien (error 500)")    # no la espera
+        self.assertEqual((e["u.es"]["consultas"], e["u.es"]["respondidas"], e["u.es"]["fallos_seguidos"]), (2, 1, 1))
 
 
 if __name__ == "__main__":

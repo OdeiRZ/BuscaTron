@@ -17,6 +17,8 @@ PROHIBIDA = "no se ha leído: es (o lleva a) una tienda que BuscaTron no consult
 SIN_NAVEGADOR = "no se ha consultado esta vez: el navegador de BuscaTron no se pudo abrir; se consultará en la próxima"
 NO_CONSULTADAS = (NO_CONSULTADA, ESPERA_CAPTCHA, COLA_NAVEGADOR, PROHIBIDA, SIN_NAVEGADOR)     # no es cosa de la tienda: ni caída ni consulta suya
 SIN_COINCIDENCIAS = "no tiene nada que coincida con la búsqueda"     # la tienda respondió, pero sin ese producto
+ESPERA_CAIDA = "no responde; se volverá a probar"     # espera tras un fallo: no se le pidió nada, no es una consulta suya
+NO_BUSCADOR = "no encuentra la página de búsqueda"    # su dirección de búsqueda da 404 (no su portada)
 MIN_HISTORIAL = 3
 PAUSA = 0.6                 # segundos entre dos peticiones seguidas a la misma tienda (para no parecer un ataque)
 MAX_INTENTOS = 4            # direcciones de búsqueda que se prueban en una tienda cuyo buscador no se conoce
@@ -139,10 +141,10 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if st in (401, 403):
             return [], f"rechaza las consultas automáticas (error {st})"     # no se insiste con otras direcciones
         if st != 200:
-            fallo = ("no encuentra la página de búsqueda" if st == 404 else "su web no responde bien") + f" (error {st})"
+            fallo = (NO_BUSCADOR if st == 404 else "su web no responde bien") + f" (error {st})"
             if st == 404:
                 fallo_404 = fallo
-            if not nada_fiable:            # su buscador de verdad ya dijo «nada»: el 404 de otra dirección probada no lo tapa
+            if err != SIN_COINCIDENCIAS:   # otra dirección ya respondió «nada»: un fallo de otra no lo tapa, en cualquier orden (el 404, abajo)
                 err = fallo
             continue
         items, sig = extract.analiza(html, url, consulta, con_estado=con_estado)
@@ -307,7 +309,7 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
     estados = t.get("tipo") == "segunda_mano"
     hasta = caida_hasta(h)
     if hasta > time.time():                                  # no insistir contra una web que no responde
-        return h, [], f"no responde; se volverá a probar dentro de {_cuando(hasta - time.time())}"
+        return h, [], f"{ESPERA_CAIDA} dentro de {_cuando(hasta - time.time())}"
     try:
         return _tienda_viva(t, consulta, nav, paginas, estados)
     except navegador.Desafio:
@@ -379,9 +381,10 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
     if nav is None:
         return h, [], (err or SIN_COINCIDENCIAS) + " (quizá solo la lea un navegador: activa «Usar Chrome» en Ajustes)"
     leida = not t.get("js") and err == SIN_COINCIDENCIAS          # su página se leyó bien, solo que sin ese producto
-    # Nunca se encontró su buscador (todas sus direcciones dan 404). Chrome lo intenta, que puede ver un buscador que pone su
-    # JavaScript; si tampoco, no se repite en unos días: eran ~10 peticiones en cada búsqueda a una web que ya ha contestado
-    sin_buscador = not t.get("js") and not t.get("plantilla") and "(error 404)" in (err or "")
+    # Nunca se encontró su buscador (sus direcciones de búsqueda dan 404; un 404 de su portada es otra cosa). Chrome lo intenta,
+    # que puede ver un buscador que pone su JavaScript; si tampoco, no se repite en unos días: eran ~10 peticiones en cada
+    # búsqueda a una web que ya ha contestado
+    sin_buscador = not t.get("js") and not t.get("plantilla") and (err or "").startswith(NO_BUSCADOR)
     if (leida or sin_buscador) and _sin_chrome.get(h, 0) > time.time():
         return h, [], err
     visible = nav["visible"]
@@ -393,7 +396,7 @@ def _tienda_consulta(t, consulta, nav, paginas, estados):
         return h, r, None
     if plant is None:
         t["plantilla"] = None
-    claro = "(error 404)" in (err or "") or (err or SIN_COINCIDENCIAS).startswith(SIN_COINCIDENCIAS)    # no un 500 o un corte
+    claro = (err or "").startswith(NO_BUSCADOR) or (err or SIN_COINCIDENCIAS).startswith(SIN_COINCIDENCIAS)    # no un 500 o un corte
     if (leida and (err or SIN_COINCIDENCIAS) == SIN_COINCIDENCIAS) or (sin_buscador and claro):
         # Chrome tampoco encontró nada: la lectura directa ya bastaba. Unos días sin repetirlo con Chrome, que es uno solo
         # para todas las tiendas y con 70 la cola de páginas hacía caducar las consultas de las demás.
@@ -993,7 +996,8 @@ def es_caida(err):
 def registra_estado(informe, consulta):
     ts = time.time()
     filas = [(h, ts, consulta, i.get("brutos", i.get("encontrados", 0)), i.get("error") or "") for h, i in informe.items()
-             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") not in NO_CONSULTADAS]   # no cuenta como consulta suya
+             if not i.get("manual") and h != "Búsqueda abierta" and i.get("error") not in NO_CONSULTADAS     # no cuenta como consulta suya
+             and not (i.get("error") or "").startswith(ESPERA_CAIDA)]          # ni la espera tras un fallo: no se le pidió nada
     with bd.conecta() as c:
         c.executemany("INSERT INTO estado_tiendas(host, ts, consulta, encontrados, error) VALUES(?,?,?,?,?)", filas)
 
@@ -1010,7 +1014,7 @@ def _fallos_seguidos(filas):
         e = f["error"] or ""
         if f["encontrados"] or not e or e.startswith(SIN_COINCIDENCIAS):
             break
-        if e.startswith("no responde; se volverá"):
+        if e.startswith(ESPERA_CAIDA):                   # (ya no se apuntan, pero las hay de antes de la v0.25.69)
             continue
         if ultimo is None or ultimo - f["ts"] >= RACHA_MIN:
             n, ultimo = n + 1, f["ts"]
@@ -1029,8 +1033,11 @@ def estado_tiendas(ultimas=10):
             salta.setdefault(h, []).append(nombre)
     with bd.conecta() as c:
         for h, t in lista.items():
-            filas = [dict(r) for r in c.execute("SELECT ts, encontrados, error FROM estado_tiendas WHERE host=? ORDER BY ts DESC LIMIT ?", (h, ultimas))]
+            filas = [dict(r) for r in c.execute("SELECT ts, encontrados, error FROM estado_tiendas WHERE host=? AND COALESCE(error, '') NOT LIKE ? "
+                                                "ORDER BY ts DESC LIMIT ?", (h, ESPERA_CAIDA + "%", ultimas))]     # las esperas de antes no son consultas
             con = sum(1 for f in filas if f["encontrados"])
+            # le respondió: con resultados o «no tiene nada» (las demás, fallos)
+            respondidas = sum(1 for f in filas if f["encontrados"] or not f["error"] or f["error"].startswith(SIN_COINCIDENCIAS))
             ult_ok = next((f["ts"] for f in filas if f["encontrados"]), None)
             ult_err = next((f["error"] for f in filas if f["error"]), "")
             manual_envio = t.get("envio") is not None or t.get("envio_gratis") is not None
@@ -1039,7 +1046,7 @@ def estado_tiendas(ultimas=10):
             out.append({"host": h, "nombre": t.get("nombre") or h, "activa": t.get("activa", True), "manual": bool(t.get("manual")),
                         "bloqueada": bool(t.get("bloqueo")), "bloqueo_desde": (t.get("bloqueo") or {}).get("desde"),
                         "fallos_seguidos": _fallos_seguidos(filas), "salta_en": salta.get(h, []), "envio": envio,
-                        "consultas": len(filas), "con_resultados": con, "vuelve_dias": VUELVE_A_MIRAR, "ultimo_ok": ult_ok, "ultimo_error": ult_err,
+                        "consultas": len(filas), "con_resultados": con, "respondidas": respondidas, "vuelve_dias": VUELVE_A_MIRAR, "ultimo_ok": ult_ok, "ultimo_error": ult_err,
                         "sugerir_desactivar": bool(t.get("activa", True) and not t.get("manual") and len(filas) >= 6 and con == 0)})
     return sorted(out, key=lambda x: (not x["sugerir_desactivar"], x["manual"], -x["con_resultados"], x["nombre"]))
 

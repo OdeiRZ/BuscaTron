@@ -3,6 +3,18 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.69] - 2026-12-30
+
+### Corregido (duodécima revisión: lo cambiado en la v0.25.64 a la v0.25.68)
+- Avisos en el PC (pantalla ancha, a dos columnas): la línea de «Última revisión» ocupa todo el ancho, no media columna con su flecha en medio; también el aviso de novedades (🆕).
+- Estado de las tiendas: una tienda que suele responder «no tiene nada» ya no salta a «⚠️ No responden» por un fallo suelto (para volver a «💤» en la consulta siguiente). «💤 Sin nada de lo que buscas» solo lleva tiendas que han respondido (de una que solo ha fallado no se sabe si tiene tus juegos), y «Todas tus tiendas responden bien» solo sale si respondió la última consulta de cada una.
+- La espera tras un fallo («no responde; se volverá a probar…») ya no se apunta como consulta de la tienda: no ocupa sus últimas 10 consultas ni sale como su último problema.
+- Una tienda que reactivas desde otro sitio (el móvil) sale al día al abrir Ajustes, sin recargar: fuera de «🔒 Te han bloqueado» y con su chip encendido.
+- Tienda sin su dirección de búsqueda: una dirección genérica sin productos y un error 500 de otra dan lo mismo en cualquier orden («no tiene nada»), y un 404 de su portada ya no se toma por «no se encontró su buscador» (no aparta a Chrome tres días).
+- «Tiendas sin resultados»: las esperas en minutos y en horas van en el mismo grupo.
+- Ajustes: si «Detectar chat» no encuentra el chat, el token ya no sale como sin guardar (BuscaTron ya lo había guardado), y lo que cambies mientras se guarda sigue como pendiente.
+- Pruebas: la pausa de Chrome simulada se limpia también si una prueba falla a medias.
+
 ## [0.25.68] - 2026-12-27
 
 ### Documentación
