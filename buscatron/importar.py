@@ -101,7 +101,7 @@ def _base_item(host, titulo, url_busqueda):
     búsquedas daba dos direcciones (salía dos veces, avisaba dos veces y partía su historial)."""
     from . import tiendas as cfg
     t = next((t for t in cfg.carga() if t["host"] == host), {})
-    return cfg.url_busqueda(t["plantilla"], titulo) if t.get("plantilla") else (f"https://{host}/" if host else url_busqueda)
+    return cfg.enlace_busqueda(t["plantilla"], titulo) if t.get("plantilla") else (f"https://{host}/" if host else url_busqueda)
 
 
 def guarda(host, consulta, items, url_busqueda):

@@ -107,7 +107,8 @@ def encaja(n, w):
     return any(junto.startswith(objetivo, i) for i in inicios)
 
 
-SEGUIMIENTO = re.compile(r"^(utm_.*|srsltid|gclid|fbclid|msclkid|igshid|mc_[a-z]+|ref|ref_|referrer|dib|dib_tag|qid|sr|crid|sprefix|keywords|pd_rd_.*|pf_rd_.*|content-id|psc|th|spLa|smid)$", re.I)
+SEGUIMIENTO = re.compile(r"^(utm_.*|srsltid|gclid|fbclid|msclkid|igshid|mc_[a-z]+|ref|ref_|referrer|dib|dib_tag|qid|sr|crid|sprefix|keywords|pd_rd_.*|pf_rd_.*|content-id|psc|th|spLa|smid|"
+                         r"_pos|_sid|_ss|_psq|_psid|queryid|objectid|indexname|search_query|results)$", re.I)      # Shopify, Algolia y PrestaShop: cómo llegaste a la ficha
 ASIN = re.compile(r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?]|$)")
 
 
@@ -127,7 +128,7 @@ def titulo_desde_url(url):
     """Título legible a partir del último tramo de la dirección (respaldo si la web recorta el título)."""
     seg = urlparse(url).path.rstrip("/").split("/")[-1]
     seg = re.sub(r"\.html?$", "", seg)
-    seg = re.sub(r"^\d+-|-\d+$", "", seg)
+    seg = re.sub(r"^\d+-|(?:-id)?-\d+$", "", seg)      # «…-expansion-id-040010799» (Generación X)
     t = seg.replace("-", " ").strip()
     return t[:1].upper() + t[1:]
 
@@ -195,6 +196,7 @@ class _Parser(HTMLParser):
         self.base = base
         # ("a", href, texto, precios_dentro, textos_dentro, indice_inicio) | ("p", valor) | ("x", texto)
         self.eventos = []
+        self.fotos, self.nombres = [], set()      # enlaces que son solo una foto, y los nombres que se leen: ver _nombre_de_la_foto
         self.siguiente = {1: None}            # rel="next": el más fiable
         self._sig_texto, self._sig_clase = [], []   # enlaces «Siguiente» por su texto / por su clase CSS
         self._a = None
@@ -249,11 +251,12 @@ class _Parser(HTMLParser):
             self._candidato_siguiente(1, a.get("href"))
         if tag == "a" and a.get("href") and une(self.base, a["href"]):
             etiquetas = " ".join(a.get(k, "") or "" for k in ("class", "aria-label", "title"))
-            self._a = {"href": une(self.base, a["href"]), "raw": a["href"], "txt": [], "title": a.get("title") or "", "p": [], "x": [], "r": [],
+            self._a = {"href": une(self.base, a["href"]), "raw": a["href"], "txt": [], "alt": [], "title": a.get("title") or "", "p": [], "x": [], "r": [],
                        "ini": len(self.eventos), "rel_next": "next" in (a.get("rel") or "").lower().split(),
                        "clase_next": bool(re.search(r"\bnext\b|siguiente", etiquetas, re.I))}
         if tag == "img" and self._a is not None and a.get("alt"):
             self._a["txt"].append(a["alt"])
+            self._a["alt"].append(a["alt"])
         if a.get("itemprop") == "price" and a.get("content") and not self._tachado:    # precio de los microdatos (el bueno)
             v = a_numero(a["content"])
             if v:
@@ -293,6 +296,10 @@ class _Parser(HTMLParser):
             elif a["clase_next"]:
                 self._candidato_siguiente(3, a["raw"])
             if not ARCHIVO.search(urlsplit(a["href"]).path):   # el enlace a la foto (galerías de WooCommerce) no es el producto
+                if not a["alt"]:
+                    self.nombres.add((limpia_url(a["href"]), txt))
+                elif titulo and "".join(a["txt"]).split() == "".join(a["alt"]).split():
+                    self.fotos.append((len(self.eventos), titulo))
                 self.eventos.append(("a", a["href"], txt, a["p"], a["x"], a["ini"], a["r"]))
             self._a = None
 
@@ -392,16 +399,88 @@ def _ficha_unica(html, base, palabras):
             "preventa": bool(d.get("preventa")) or bool(PREVENTA.search(d["titulo"])), "estado": ""}
 
 
+def _nombre_de_la_foto(p):
+    """La tienda copia una ficha y deja en la foto el nombre de la otra (Santuario: «Agentes de SHIELD» con el de «Los más buscados»).
+    Si el título del enlace de la foto es el nombre que se lee en otro enlace a la misma ficha, ese es el bueno."""
+    for i, titulo in p.fotos:
+        e = p.eventos[i]
+        if titulo != e[2] and (limpia_url(e[1]), titulo) in p.nombres:
+            p.eventos[i] = (e[0], e[1], titulo, *e[3:])
+
+
+def _nombra_vacios(ev, palabras):
+    """Tarjetas cuyo enlace no lleva texto: el nombre y el precio van sueltos justo detrás, antes de otro enlace (Genexcomics). Ese
+    nombre pasa a ser el del enlace, si ningún otro enlace a la misma ficha lleva el suyo."""
+    con_texto = {limpia_url(e[1]) for e in ev if e[0] == "a" and len(e[2]) >= 4}
+    fin = len(ev)                             # dónde empieza el enlace siguiente
+    for i in range(len(ev) - 1, -1, -1):
+        e = ev[i]
+        if e[0] != "a":
+            continue
+        if not e[2] and limpia_url(e[1]) not in con_texto:
+            nombre = ""
+            for f in ev[i + 1:fin]:
+                if f[0] == "p":
+                    if nombre:
+                        ev[i] = (e[0], e[1], nombre, *e[3:])
+                    break
+                if f[0] == "x" and not nombre and len(f[1]) >= 4 and all(encaja(normaliza(f[1]), w) for w in palabras):
+                    nombre = f[1]
+        fin = e[5]
+
+
+def sugerencias_shopify(html, base, consulta):
+    """La lista de productos con precio y stock que da toda tienda Shopify, si esta página es su buscador, encuentra lo que buscas y
+    no pone precios (The Curiosity Shop). None si no es el caso."""
+    if "/cdn/shop/" not in html or not urlparse(base).path.rstrip("/").endswith("/search"):
+        return None
+    palabras, p = normaliza(consulta).split(), _Parser(base)
+    p.feed(html)
+    if not any(e[0] == "a" and "/products/" in e[1] and all(encaja(normaliza(e[2]), w) for w in palabras) for e in p.eventos):
+        return None
+    u = urlparse(base)
+    return f"{u.scheme}://{u.netloc}{SHOPIFY}?q={{q}}&resources%5Btype%5D=product&resources%5Blimit%5D={SHOPIFY_MAX}"
+
+
+SHOPIFY, SHOPIFY_MAX = "/search/suggest.json", 10      # no da más de 10
+
+
+def shopify_llena(texto, base):
+    """¿Es esa lista y trae todos los que caben? Puede haber más productos que no se ven."""
+    return urlparse(base).path == SHOPIFY and texto.count('"available"') >= SHOPIFY_MAX
+
+
+def _de_shopify(texto, base, palabras):
+    """Los productos de esa lista que encajan con la búsqueda. Leída con Chrome viene dentro de una página."""
+    if texto.lstrip().startswith("<"):
+        texto = _html.unescape(re.sub(r"<[^>]+>", "", texto))
+    try:
+        ps = json.loads(texto)["resources"]["results"]["products"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    out = []
+    for x in ps:
+        titulo, precio = " ".join(str(x.get("title") or "").split()), a_numero(x.get("price") or "")
+        if titulo and precio and x.get("url") and all(encaja(normaliza(titulo), w) for w in palabras):
+            out.append({"titulo": titulo, "url": une(base, x["url"].split("?")[0]), "precio": precio, "agotado": x.get("available") is False,
+                        "preventa": bool(PREVENTA.search(titulo)), "estado": ""})
+    return out
+
+
 def analiza(html, base, consulta, ventana=40, con_estado=False):
     """Devuelve (productos, url_de_la_página_siguiente|None).
     Producto: {titulo, url, precio, agotado, preventa, estado}."""
     palabras = normaliza(consulta).split()
+    if urlparse(base).path == SHOPIFY:
+        return _de_shopify(html, base, palabras), None
     unica = _ficha_unica(html, base, palabras)
     if unica:                     # la búsqueda encontró un solo producto y la tienda saltó directamente a su ficha
         return [unica], None
     p = _Parser(base)
     p.feed(html)
+    _nombre_de_la_foto(p)
     ev = p.eventos
+    _nombra_vacios(ev, palabras)
     encajan = [i for i, e in enumerate(ev) if e[0] == "a" and len(e[2]) >= 4 and all(encaja(normaliza(e[2]), w) for w in palabras)
                and not SUGERENCIA.match(e[2]) and not es_otra_busqueda(e[1], base)]
     # La tarjeta también acaba donde empieza la de otro producto que NO encaja (su enlace tiene la misma forma de ficha):

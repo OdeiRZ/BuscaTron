@@ -163,15 +163,17 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
                 err = fallo
             continue
         items, sig = extract.analiza(html, url, consulta, con_estado=con_estado)
+        if extract.shopify_llena(html, url):           # la lista trae los que caben: lo que no salga no es que ya no esté
+            _hilo_rechazo.cortado = True
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
             _apunta_envio(t["host"], html)
         if not items:
             if navegador.desafio(st, RECAPTCHA.sub("", html)):         # no es «no tiene nada»: es una comprobación de que eres humano
                 raise navegador.Desafio("la tienda pide una comprobación humana")
-            nueva = _buscador_nuevo(url, consulta, html) if fiable and not cambiada else None
+            nueva = (_buscador_nuevo(url, consulta, html) or extract.sugerencias_shopify(html, url, consulta)) if not cambiada and fiable else None
             if nueva:
                 cambiada, err, fallo_404 = True, NO_BUSCADOR, NO_BUSCADOR
-                urls.append((nueva, cfg.url_busqueda(nueva, consulta), True))
+                urls[n + 1:] = [(nueva, cfg.url_busqueda(nueva, consulta), True)]      # ya se sabe cuál es: las genéricas sobran
                 continue
             if cambiada and n == len(urls) - 1 and not fetch.acabo_en(url):
                 t["plantilla"] = pl        # su buscador nuevo responde, aunque hoy no tenga esto: la próxima vez, directo a él
@@ -224,6 +226,7 @@ JUEGO = re.compile(r"\b(juegos?|games?|cartas|expansion|tablero|boardgame|lcg|co
 NO_JUEGO = re.compile(r"\b(zapatillas?|deportivas|camisetas?|sudaderas?|calcetines|gorras?|pantalon(?:es)?|chaquetas?|talla\s+\d+|rociador|protector(?:es)? de pantalla|correas?|pulseras?|coche de juguete|"
                       r"pulverizador|manguera|taladro|cortacesped|desbrozadora|guantes|"
                       r"figuras?\s+(?:de\s+)?\d+\s*cm|marvel\s+legends|funko)\b")      # figuras de colección («Marvel Legends figura 15cm … Civil Warrior»)
+USADO = re.compile(r"\b(?:segunda|2a) mano\b")      # una tienda normal que también vende usados («Marvel Heroes (Segunda Mano)»)
 TIPOS = ("juego", "expansion", "complemento", "accesorio", "lote")
 # Varios productos juntos («Pack 3 expansiones», «Lote Marvel Champions + Civil War», «Bundle»): no es el juego suelto
 LOTE = re.compile(r"\b(lote|bundle|megapack)\b|\b(?:[2-9]|1\d)\s+expansiones\b|\bpack\s+(?:de\s+)?(?:[2-9]|1\d)\s+(?:juegos|cajas|productos)\b|\bpack\s+(?:de\s+)?expansiones\b")
@@ -1192,6 +1195,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
             return False
         vale = (all(extract.encaja(n, w) for w in inc) and not any(extract.encaja(n, w) for w in exc)
                 and not (x.get("preventa") and not preventas)
+                and (segunda_mano or not USADO.search(n))
                 and permite(x["idioma"], x["idioma_seguro"], modo)
                 and clave_producto(x["titulo"]) not in ocultos)
         if vale and ocultar_agotados and x["agotado"]:
@@ -1252,14 +1256,15 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
         for x in items:
             x["tienda"] = host
             if pasa(x, prior) and solo_juego(host, x["titulo"], consulta) and not es_no_juego(x["titulo"]):
-                x["tienda"], x["origen"], x["tipo"] = host, por_host[host].get("tipo", "tienda"), tipo_de(x["titulo"])
+                x["tienda"], x["tipo"] = host, tipo_de(x["titulo"])
+                x["origen"] = "segunda_mano" if USADO.search(extract.normaliza(x["titulo"])) else por_host[host].get("tipo", "tienda")
                 res.append(x)
                 kept += 1
         informe[host] = {"encontrados": kept, "error": err if not kept else None, "brutos": len(items), "error_tienda": err,
                          "parcial": host in parciales, "cortado": host in cortadas, "repaso_cortado": host in repasos_cortados,
                          "caida": es_caida(err) and not kept}
     for t in manuales:
-        enlace = cfg.url_busqueda(t["plantilla"], consulta) if t.get("plantilla") else f"https://{t['host']}/"
+        enlace = cfg.enlace_busqueda(t["plantilla"], consulta) if t.get("plantilla") else f"https://{t['host']}/"
         informe[t["host"]] = {"encontrados": 0, "error": None, "manual": enlace}
         previos = [x for x in importar.vigentes(t["host"], consulta)                   # lo que el usuario pegó a mano
                    if pasa(x) and solo_juego(t["host"], x["titulo"], consulta) and not es_no_juego(x["titulo"])]

@@ -3,6 +3,22 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.74] - 2027-01-01
+
+Segunda revisión completa: todos los módulos, toda la página y una página real de las tiendas que no daban resultados.
+
+### Corregido: tiendas
+- **Genexcomics** no daba ningún producto: sus enlaces no llevan texto y el nombre va suelto detrás.
+- **The Curiosity Shop** tampoco: su buscador no pone precios. Ahora se lee la lista de productos que publica toda tienda Shopify, con precio y existencias (10 por búsqueda).
+- **Electropolis, Ludus Belli, Turol Games, Santuario Games y Ecomimos** ponen en el enlace cómo llegaste a la ficha, así que cada búsqueda parecía un producto distinto: nunca tenían mínimo histórico y su gráfica salía partida.
+- **Santuario Games** deja a veces en la foto el nombre de otra caja («Agentes de SHIELD» salía como «Los más buscados de la galaxia»): manda el que se lee.
+- **Generación X**: los títulos acababan en «id».
+- Los juegos de «segunda mano» que vende una tienda normal solo salen si pides segunda mano, y marcados como tal.
+
+### Corregido: interfaz
+- Al cerrar el historial abierto desde la «Referencia de Amazon» se cerraba también la referencia.
+- Añadir una tienda con una dirección con «?» o «#» ya no estropea su nombre. «hace 0 días» pasa a ser «hoy», y «cada 1.5 h» a «cada 1,5 h».
+
 ## [0.25.73] - 2027-01-01
 
 ### Corregido

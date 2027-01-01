@@ -222,7 +222,8 @@ def analiza_direccion(entrada):
         plantilla = entrada if entrada.startswith("http") else "https://" + entrada
         host = urlparse(plantilla).netloc
     else:
-        host = entrada.replace("https://", "").replace("http://", "").split("/")[0].strip()
+        host = entrada.replace("https://", "").replace("http://", "")
+        host = re.split(r"[/?#]", host)[0].strip()
     if not host or "." not in host:
         raise ValueError("dirección no válida")
     return host, plantilla
@@ -540,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("falta la tienda o la búsqueda")
             if not t.get("manual"):          # una tienda normal se consulta sola: pegar en ella dispararía consultas en directo
                 raise ValueError("esa tienda se consulta sola: solo se pegan resultados de tiendas «No consultar automáticamente»")
-            base = cfg.url_busqueda(t["plantilla"], consulta) if t.get("plantilla") else "https://" + t["host"] + "/"
+            base = cfg.enlace_busqueda(t["plantilla"], consulta) if t.get("plantilla") else "https://" + t["host"] + "/"
             items = importar.parsea(c.get("texto", ""), consulta, base)
             n = importar.guarda(t["host"], consulta, items, base) if items else 0
             avisos = seguimiento.avisa_pegados(t["host"]) if n else 0    # que salgan ya en Avisos, sin esperar a la revisión

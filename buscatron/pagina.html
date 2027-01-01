@@ -662,7 +662,9 @@ function abreHoja(id){history.pushState({t:tabActual,hoja:id},'',location.hash||
 function enfocaHoja(id){const h=$(id),a=document.activeElement;
   if(hojaAbierta()!==id||(a&&a!==document.body&&h.contains(a)))return;const c=h.querySelector('.cierra');if(c)c.focus({preventScroll:true});}   // solo la de encima
 function cierraHoja(id){if(!$(id).classList.contains('v'))return;$(id).classList.remove('v');if(history.state&&history.state.hoja)history.back();}
-addEventListener('popstate',e=>{const h=hojaAbierta();if(h){$(h).classList.remove('v');return;}
+addEventListener('popstate',e=>{const h=hojaAbierta();
+  if(h){if(!(e.state&&e.state.hoja===h))$(h).classList.remove('v');return;}      // si es la suya, se ha cerrado la que tenía encima: se queda
+ 
   const t=(location.hash||'#buscar').slice(1);if(t!==tabActual)ir(t,false);});
 // «/» lleva a la caja de búsqueda (en PC), como en muchas webs
 document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey)return;const el=document.activeElement;
@@ -1194,7 +1196,7 @@ $('pegar').onclick=e=>{if(e.target===$('pegar'))cierraPegar();};
 // Las tiendas que no se consultan solas: se abre su web con la búsqueda, copias la página y BuscaTron lee lo copiado.
 // No hace falta buscar antes: eliges tienda y búsqueda aquí mismo (desde la búsqueda, el formulario o Ajustes).
 function manualesT(){return porNombre(tiendas.filter(t=>t.manual),t=>nombreT(t.host));}
-function enlaceT(t,q){const p=(t.plantilla||'').split('{q-}').join(q.trim().split(/\s+/).join('-'));
+function enlaceT(t,q){const p=(t.plantilla||'').replace('/search/suggest.json','/search').split('{q-}').join(q.trim().split(/\s+/).join('-'));
   return p.includes('{q}')?p.split('{q}').join(encodeURIComponent(q)):(p.startsWith('http')?p:'https://'+t.host+'/');}
 // Llegó algo del menú «Compartir» del móvil: se abre «Pegar resultados» con ese texto y la tienda de su enlace
 const LLEGA_COMPARTIDO=location.hash==='#compartido';      // se mira al cargar: luego la dirección pasa a la pestaña
@@ -1433,7 +1435,7 @@ function editaSeg(id){const s=segs.find(x=>x.id===id);sinTiendas=new Set((s.opci
 async function pausa(id){const s=segs.find(x=>x.id===id);const l=await api('seguimientos',{accion:'pausar',id,activo:!s.activo});
   if(l.error){aviso(l.error);return;}pintaSeg(l);
   aviso(s.activo?'En pausa: no se revisará sola hasta que la reanudes (no se borra nada)'
-    :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min) y luego cada ${s.cada_horas} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
+    :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min) y luego cada ${String(s.cada_horas).replace('.',',')} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
 async function borraSeg(id){if(!confirm('¿Dejar de vigilar esta búsqueda? Se borran también sus avisos; el historial de precios se conserva.'))return;
   let l;try{l=await api('seguimientos',{accion:'borrar',id});}catch(e){l={error:'No se pudo conectar con BuscaTron'};}
   if(!Array.isArray(l)){aviso((l&&l.error)||'No se pudo borrar');return;}pintaSeg(l);}

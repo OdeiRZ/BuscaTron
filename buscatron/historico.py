@@ -317,6 +317,8 @@ def campana_de(fecha):
 
 
 def hace(dias):
+    if dias < 2:
+        return "ayer" if dias == 1 else "hoy"
     if dias < 45:
         return f"hace {dias} días"
     if dias < 700:

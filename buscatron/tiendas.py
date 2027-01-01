@@ -87,6 +87,11 @@ def url_busqueda(plantilla, consulta):
     return plantilla.replace("{q-}", "-".join(quote(w) for w in sin_tildes.split())).replace("{q}", quote_plus(consulta))
 
 
+def enlace_busqueda(plantilla, consulta):
+    """La misma búsqueda, para abrirla tú: la lista de productos de Shopify (extract.SHOPIFY) son datos, no una página."""
+    return url_busqueda(plantilla.replace("/search/suggest.json", "/search"), consulta)
+
+
 def carga():
     if os.path.exists(RUTA):
         lista = lee_json(RUTA)
