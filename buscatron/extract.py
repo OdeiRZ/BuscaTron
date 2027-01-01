@@ -490,7 +490,8 @@ def datos_producto(html, url=""):
 # «Agotado» a secas, que puede ser de los relacionados de abajo.
 SIN_STOCK_FICHA = re.compile(r"av[ií]s(?:ame|adme|enme|arme)\s+cuando\s+(?:est[eé]|vuelva\s+a\s+estar|haya)\s+(?:disponible|stock)|"
                              r"notif[ií]c(?:ame|adme|arme)\s+cuando|"
-                             r"no est[aá] disponible (?:para la venta|en este momento|actualmente)", re.I)
+                             r"no est[aá] disponible (?:para la venta|en este momento|actualmente)|"
+                             r"no hay suficientes productos en stock", re.I)     # el mensaje de PrestaShop (Play Planet)
 
 
 def sin_stock_pagina(html):

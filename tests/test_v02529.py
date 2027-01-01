@@ -1896,5 +1896,26 @@ class DuodecimaRevision30(RevisionIndependiente):
         self.assertEqual((e["u.es"]["consultas"], e["u.es"]["respondidas"], e["u.es"]["fallos_seguidos"]), (2, 1, 1))
 
 
+class StockDePlayPlanet(RevisionIndependiente):
+    """v0.25.71: Play Planet enseña en su listado lo agotado como si lo tuviera («The Hood», 1/1/2027); solo lo dice su ficha."""
+    URL = "https://www.playplanetjuegos.com/tematicos/3240-marvel-champions-the-hood.html"
+    FICHA = ('<meta property="og:title" content="Marvel Champions. The Hood"><meta property="product:price:amount" content="21.99">'
+             '<link itemprop="availability" href="https://schema.org/InStock"/><button disabled>Añadir al carrito</button>'
+             '<span id="product-availability"><i class="material-icons product-unavailable"></i>%s</span>')
+
+    def _busca(self, mensaje):
+        tiendas.guarda([{"host": "www.playplanetjuegos.com", "activa": True}])
+        res = [{"url": self.URL, "precio": 21.99, "tienda": "www.playplanetjuegos.com", "agotado": False, "preventa": False, "titulo": "The Hood"}]
+        with mock.patch.object(motor.fetch, "get", lambda u, **k: (200, self.FICHA % mensaje)):
+            motor.corrige_stock(res, tiendas.carga())
+        return res[0]["agotado"]
+
+    def test_su_ficha_dice_que_no_queda(self):
+        self.assertTrue(self._busca("No hay suficientes productos en stock"))
+
+    def test_si_su_ficha_no_dice_nada_sigue_saliendo(self):
+        self.assertFalse(self._busca(""))
+
+
 if __name__ == "__main__":
     unittest.main()

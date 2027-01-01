@@ -6,7 +6,7 @@ Buscador y vigilante de precios **local** para tiendas online españolas, centra
 - **Datos en vivo**: no usa cachés ni comparadores intermedios, así que el precio es el que ves en la tienda.
 - **Tus datos se quedan en tu equipo**: lista de tiendas, historial y tokens se guardan en archivos locales que no se suben al repositorio.
 
-> Estado: **versión funcional** (v0.25.70). Consulta el [CHANGELOG](CHANGELOG.md).
+> Estado: **versión funcional** (v0.25.71). Consulta el [CHANGELOG](CHANGELOG.md).
 
 ## En el móvil y en el PC
 
@@ -55,7 +55,7 @@ La web está pensada para móvil (probada a 360 px) y escritorio. Arranca con el
 - Las palabras se buscan **desde el principio de una palabra del título**: «carta» encuentra «cartas», pero «vantage» ya no encuentra «Tactical Advantage».
 - **Nombres que comparten otros productos** («Vantage» es también un reloj Polar, un coche Aston Martin y unos guantes Ansell): ningún filtro por nombre los distingue, porque la palabra es la misma. Lo que funciona es combinar un **precio mínimo** cercano al del juego con **Descartar** las palabras de lo que se cuela. Con «Vantage», precio mínimo 50 € y descartar `aston amr buggy rc guante siku carson ftx coche` deja exactamente las 9 ofertas del juego.
 - Filtros: palabras que debe contener, **al menos una de varias** (separadas por comas; ideal para vigilar varias ediciones o expansiones con una sola búsqueda, p. ej. `tirania, galaxia, titan loco`; ignora espacios y puntos, así que `shield` encuentra «S.H.I.E.L.D.»), palabras a descartar, precio mínimo y máximo, y **páginas leídas por tienda** (1 a 6).
-- **Ocultar agotados** (activado por defecto). Reconoce «agotado», «sin stock», «en reposición» y «reserva», y descarta los productos que la tienda no puede enviar ya.
+- **Ocultar agotados** (activado por defecto). Reconoce «agotado», «sin stock», «en reposición» y «reserva», y descarta los productos que la tienda no puede enviar ya. En las tiendas cuyo listado no dice si queda stock (Zacatrus y Play Planet) mira la ficha de sus 3 resultados más baratos.
 - **Idioma de los juegos** (selector con tres modos y una etiqueta de idioma en cada producto; ver [Idioma de los juegos](#idioma-de-los-juegos)): por defecto *Solo castellano*.
 - En **«Más fuentes y opciones»** (se recuerdan entre búsquedas):
   - **Incluir preventas**: por defecto se ocultan, porque no se pueden recibir todavía. Se distinguen de los agotados («Lanzamiento aproximado: 26/3/2027», «Preventa»).
@@ -324,7 +324,7 @@ permitir_acceso_movil.bat     abre el cortafuegos para tu red local (pide admini
 python -m unittest discover -s tests
 ```
 
-923 pruebas, sin red (ninguna hace peticiones a las tiendas, ni toca tu `tiendas.json` o tu `config.json`). Cubren las reglas de aviso (objetivo de la búsqueda y del producto, media histórica, no repetir, reaviso, limpieza de obsoletos, tienda caída frente a tienda sin el producto), qué vigilada cubre cada objetivo, editar o borrar una vigilada mientras se revisa, el historial por producto, las órdenes del bot y los mensajes largos de Telegram, la escritura segura de los archivos y los cambios de tiendas durante una búsqueda, los errores del servidor, el tope de páginas y las revisiones que fallan, los precios con punto de miles, el extractor (precios tachados y con descuento, tarjetas que no se mezclan con la siguiente, texto oculto, títulos recortados, preventas, estados de segunda mano, páginas siguientes, datos de producto, envío), el motor (paginación, filtros, total con envío, mínimo histórico, historial), la búsqueda abierta, el filtro de IP y el PIN, la importación a mano y las búsquedas guardadas, el estado de cada tienda (fallos seguidos, esperas tras un fallo), los rechazos y bloqueos (una tienda que te bloquea no recibe ninguna petición) y el navegador.
+938 pruebas, sin red (ninguna hace peticiones a las tiendas, ni toca tu `tiendas.json` o tu `config.json`). Cubren las reglas de aviso (objetivo de la búsqueda y del producto, media histórica, no repetir, reaviso, limpieza de obsoletos, tienda caída frente a tienda sin el producto), qué vigilada cubre cada objetivo, editar o borrar una vigilada mientras se revisa, el historial por producto, las órdenes del bot y los mensajes largos de Telegram, la escritura segura de los archivos y los cambios de tiendas durante una búsqueda, los errores del servidor, el tope de páginas y las revisiones que fallan, los precios con punto de miles, el extractor (precios tachados y con descuento, tarjetas que no se mezclan con la siguiente, texto oculto, títulos recortados, preventas, estados de segunda mano, páginas siguientes, datos de producto, envío), el motor (paginación, filtros, total con envío, mínimo histórico, historial), la búsqueda abierta, el filtro de IP y el PIN, la importación a mano y las búsquedas guardadas, el estado de cada tienda (fallos seguidos, esperas tras un fallo), los rechazos y bloqueos (una tienda que te bloquea no recibe ninguna petición) y el navegador.
 
 ## Limitaciones conocidas
 

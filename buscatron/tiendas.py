@@ -26,9 +26,9 @@ outlet-pc.es www.goblintrader.es""".split()
 
 
 # Buscadores que no se pueden descubrir desde la portada.
-# Tiendas cuyo listado no dice si queda stock (Zacatrus lo muestra todo como disponible): al buscar se lee la ficha de
-# sus resultados más baratos.
-STOCK_EN_FICHA = {"zacatrus.es"}
+# Tiendas cuyo listado no dice si queda stock (Zacatrus y Play Planet lo muestran todo como disponible): al buscar se lee la
+# ficha de sus resultados más baratos.
+STOCK_EN_FICHA = {"zacatrus.es", "www.playplanetjuegos.com"}
 
 # Tiendas que venden de todo (no solo juegos): en una búsqueda de una sola palabra («Vantage») devuelven zapatillas, rociadores,
 # guantes… Ahí solo vale lo que por su título parece un juego (motor.solo_juego).

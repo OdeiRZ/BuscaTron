@@ -3,6 +3,12 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.71] - 2027-01-01
+
+### Corregido
+- **Agotados que salían como disponibles en Play Planet** (Marvel Champions: The Hood): su listado no dice si queda stock. Ahora, como en Zacatrus, al buscar se lee la ficha de sus 3 resultados más baratos (con pausa, y se recuerda 6 h) y lo agotado se oculta.
+- Al leer la ficha de un producto se reconoce «No hay suficientes productos en stock», el mensaje de las tiendas hechas con PrestaShop: también evita avisos de tus vigiladas de algo que en su ficha está agotado.
+
 ## [0.25.70] - 2026-12-30
 
 ### Documentación
