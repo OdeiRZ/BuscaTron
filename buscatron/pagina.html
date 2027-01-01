@@ -18,7 +18,7 @@
 /* ===== BuscaTron · identidad: mesa de juego (papel cálido, tinta, ficha naranja) ===== */
 :root{color-scheme:light;
   --bg:#f5efe4;--bg2:#ece3d3;--card:#fffcf6;--tx:#211c16;--mut:#6e6456;--bd:#e3d8c5;--bd2:#d4c6ae;
-  --ac:#c4421b;--ac-h:#a8370f;--ac2:#fbe5da;--ac-tx:#fff;
+  --ac:#b93c17;--ac-h:#a8370f;--ac2:#fbe5da;--ac-tx:#fff;
   --ink:#1f2a30;--ink2:#2c3a42;--teal:#0f766e;--teal2:#d9f0ec;
   --ok:#1d7a3e;--ok2:#e1f3e6;--ko:#b42318;--ko2:#fde7e5;--wa:#8a5a00;--wa2:#fff1cf;
   --puntos:rgba(120,90,40,.07);
@@ -624,9 +624,12 @@ const sinReintento=(ruta,c)=>c!==undefined&&(ruta==='prueba_aviso'||ruta==='serv
 const api=async(ruta,cuerpo)=>{const pide=()=>fetch('/api/'+ruta,cuerpo===undefined?{}:{method:'POST',body:JSON.stringify(cuerpo)});
   // local: el error es de aquí (sin conexión, respuesta rara), no se sabe si BuscaTron llegó a hacer algo
   let r;try{r=await pide();}catch(e){if(sinReintento(ruta,cuerpo))return {error:'No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo',local:true};
-    await new Promise(z=>setTimeout(z,1200));r=await pide();}
+    await new Promise(z=>setTimeout(z,1200));try{r=await pide();}catch(e2){throw Object.assign(new Error('sin conexión'),{red:true});}}
   try{return await r.json();}catch(e){return {error:`BuscaTron respondió algo inesperado (error ${r.status})`,local:true};}};
-let tiendas=[],segs=[],tt;
+let tiendas=[],segs=[],tt,tocado=0;
+// Un botón que no llega a BuscaTron lo dice (antes no pasaba nada); los sondeos de fondo, sin que toques nada, callan
+addEventListener('click',()=>{tocado=Date.now();},true);
+addEventListener('unhandledrejection',e=>{if(e.reason&&e.reason.red&&Date.now()-tocado<30000)aviso('No se pudo conectar con BuscaTron: comprueba la conexión y vuelve a intentarlo');});
 function aviso(t){const e=$('toast');e.textContent=t;e.classList.add('v');clearTimeout(tt);
   tt=setTimeout(()=>e.classList.remove('v'),Math.min(8000,Math.max(2600,String(t).length*60)));}     // ~60 ms por letra: da tiempo a leerlo
 const nombreT=h=>{const t=tiendas.find(x=>x.host===h);return (t&&t.nombre)||h.replace(/^www\./,'');};
@@ -704,15 +707,16 @@ function pintaT(){tiendasVer++;
       if(r.coste==null&&r.gratis_desde==null){aviso('No encontré el coste del envío en su web: escríbelo tú');return;}
       if(r.coste!=null)f.querySelector('.te').value=r.coste; if(r.gratis_desde!=null)f.querySelector('.tg').value=r.gratis_desde;
       guarda();aviso('Envío encontrado y guardado. Compruébalo: es una estimación');};});
-  document.querySelectorAll('#gestion [data-del]').forEach(b=>b.onclick=async()=>{if(confirm('¿Quitar '+nombreT(b.dataset.del)+' de tu lista de tiendas?')){tiendas=await api('tiendas',{borrar:b.dataset.del});pintaT();}});
+  document.querySelectorAll('#gestion [data-del]').forEach(b=>b.onclick=async()=>{if(confirm('¿Quitar '+nombreT(b.dataset.del)+' de tu lista de tiendas?'))ponT(await api('tiendas',{borrar:b.dataset.del}));});
   filtraT();
 }
 function filtraT(){const f=($('t-filtro').value||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   document.querySelectorAll('#gestion .trow').forEach(r=>{const t=(r.dataset.h+' '+(r.querySelector('.tn').value||'')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');r.style.display=!f||t.includes(f)?'':'none';});}
 $('t-filtro').addEventListener('input',filtraT);
 $('ir-tiendas').onclick=()=>{ir('ajustes');setTimeout(()=>$('c-tiendas').scrollIntoView({block:'start',behavior:'smooth'}),60);};
-async function cargaT(){tiendas=await api('tiendas');pintaT();}
-async function guardaActivas(tocada){const act=tiendas.filter(t=>t.activa).map(t=>t.host);tiendas=await api('tiendas',{activas:act,reactivar:tocada&&tocada.activa?tocada.host:''});pintaT();}
+function ponT(r){if(Array.isArray(r))tiendas=r;else aviso((r&&r.error)||'No se pudo leer tu lista de tiendas');pintaT();}
+async function cargaT(){ponT(await api('tiendas'));}
+async function guardaActivas(t){const r=await api('tiendas',{chip:t.host,activa:t.activa});if(!Array.isArray(r))t.activa=!t.activa;ponT(r);}
 $('add').onclick=async()=>{const u=$('t-url').value.trim();if(!u){$('t-url').focus();return;}
   const r=await api('tiendas',{anadir:u,nombre:$('t-nombre').value,manual:$('t-manual').checked,tipo:$('t-sm').checked?'segunda_mano':undefined});
   if(r.error){aviso(r.error);return;} tiendas=r;pintaT();$('t-url').value='';$('t-nombre').value='';$('t-manual').checked=false;$('t-sm').checked=false;aviso('Tienda añadida a tu lista');};
@@ -798,14 +802,14 @@ async function vigilaJuego(g){if(vigilaJuego.en)return;const nombre=tituloProduc
 function guardaUltimos(){if(ultimoId)api('busquedas',{accion:'actualizar',id:ultimoId,resultados:ultimos});}
 
 /* 🎯 precio objetivo de un producto */
-async function pideObjetivo(g){const x=g[0],k=x.grupo||('c:'+(x.clave||''));
+async function pideObjetivo(g){const x=g[0],k=x.objetivo_clave||x.grupo||('c:'+(x.clave||''));   // si ya tiene 🎯, ese mismo
   const v=prompt(`¿A qué precio quieres que te avise de «${x.titulo}»?\n\nTe avisarán tus búsquedas vigiladas que lo encuentren a ese precio o menos, en cualquier tienda. Ahora está a ${euro(x.precio)}. Déjalo vacío para quitar el objetivo.`,
     x.objetivo_producto!=null?String(x.objetivo_producto).replace('.',','):'');
   if(v===null)return;
   const n=Number(v.replace(',','.').replace(/[^\d.]/g,''));
   if(v.trim()&&!(n>0)){aviso('Escribe un precio, por ejemplo 25 o 24,50');return;}
   const r=await api('objetivos',v.trim()?{grupo:k,titulo:x.titulo,precio:n}:{quitar:k});if(r.error){aviso(r.error);return;}
-  ultimos.forEach(y=>{if((y.grupo||('c:'+y.clave))===k)y.objetivo_producto=v.trim()?n:null;});guardaUltimos();pintaLista();
+  ultimos.forEach(y=>{if((y.objetivo_clave||y.grupo||('c:'+y.clave))===k){y.objetivo_producto=v.trim()?n:null;y.objetivo_clave=v.trim()?k:null;}});guardaUltimos();pintaLista();
   if(x.deVigilada){aviso(v.trim()?`Te avisará a ${euro(n)} o menos`:'Objetivo quitado: se usa el de la vigilada');return;}
   if(!v.trim()){aviso('Objetivo quitado: se usa el de cada búsqueda vigilada');return;}
   const vig=await api('vigilan?titulo='+encodeURIComponent(x.titulo)+'&precio='+n).catch(()=>null);
@@ -816,7 +820,7 @@ async function cargaObjetivos(){const l=await api('objetivos');if(!Array.isArray
   $('objetivos').innerHTML=l.length?l.map(o=>`<div class="ign"><span>${esc(o.titulo)} · <b>${euro(o.precio)}</b><br><small class="${o.vigilan&&o.vigilan.length?'mut':'err'}">${o.vigilan&&o.vigilan.length?'Lo vigila: '+esc(o.vigilan.join(', ')):'⚠️ Ninguna búsqueda vigilada activa lo busca: no avisará'}</small></span><button type="button" class="sec mini" data-qobj="${esc(o.grupo)}">Quitar</button></div>`).join('')
     :'<p class="mut">No has puesto ninguno. Usa «🎯 Avisarme a…» debajo de un resultado.</p>';
   document.querySelectorAll('#objetivos [data-qobj]').forEach(b=>b.onclick=async()=>{const k=b.dataset.qobj;await api('objetivos',{quitar:k});
-    ultimos.forEach(y=>{if((y.grupo||('c:'+y.clave))===k)y.objetivo_producto=null;});cargaObjetivos();aviso('Objetivo quitado');});}
+    ultimos.forEach(y=>{if((y.objetivo_clave||y.grupo||('c:'+y.clave))===k)y.objetivo_producto=y.objetivo_clave=null;});cargaObjetivos();aviso('Objetivo quitado');});}
 
 function tarjeta(x,i,conEnvio,otros=[]){
   const web=x.origen==='web',sm=x.origen==='segunda_mano',usaTotal=conEnvio&&x.envio!=null;
@@ -834,7 +838,7 @@ function tarjeta(x,i,conEnvio,otros=[]){
   const mas=otros.length?`<details class="otras"><summary>${cuantas}, desde ${euro(Math.min(...otros.map(o=>conEnvio&&o.envio!=null?o.total:o.precio)))}</summary>${otros.map(o=>`<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${euro(conEnvio&&o.envio!=null?o.total:o.precio)}</b><span>${esc(nombreT(o.tienda))}${o.agotado?' · agotado':''}${o.preventa?' · preventa':''}${o.importado?' · pegado a mano':''}${o.estado?' · '+esc(o.estado):''}</span></a>`).join('')}</details>`:'';
   return `<div class="gr">${tarjetaHtml}${mas}</div>`;}
 function cuerpoForm(){return {q:$('q').value,incluir:$('incluir').value,alguna:$('alguna').value,excluir:$('excluir').value,pmin:$('pmin').value,pmax:$('pmax').value,
-  top:$('top').value,sin_agotados:$('sinag').checked,castellano:$('idioma').value!=='todos',idioma:$('idioma').value,tiendas:tiendas.filter(t=>t.activa||t.bloqueo).map(t=>t.host),
+  top:$('top').value,sin_agotados:$('sinag').checked,castellano:$('idioma').value!=='todos',idioma:$('idioma').value,tiendas:tiendas.length?tiendas.filter(t=>t.activa||t.bloqueo).map(t=>t.host):undefined,
   preventas:$('preventas').checked,con_envio:$('conenvio').checked,segunda_mano:$('segmano').checked,abierta:$('abierta').checked,region:$('region').value,paginas:$('paginas').value};}
 function aplicaParams(p){$('q').value=p.q||'';$('incluir').value=p.incluir||'';$('alguna').value=p.alguna||'';$('excluir').value=p.excluir||'';$('pmin').value=p.pmin??'';$('pmax').value=p.pmax??'';
   $('sinag').checked=p.sin_agotados!==false;$('idioma').value=p.idioma||(p.castellano===false?'todos':'castellano');
@@ -921,7 +925,7 @@ async function sigueBusqueda(tid,body){
   try{
     while(buscando===tid){
       let r;
-      try{r=await api('trabajo',{id:tid});fallos=0;}
+      try{r=await api('trabajo',{id:tid});if(!r.estado)throw 0;fallos=0;}
       catch(e){if(++fallos>=90){$('out').innerHTML='<div class="card err">Se ha perdido la conexión con BuscaTron. Comprueba que el móvil está en la misma Wi-Fi que el ordenador y que BuscaTron sigue abierto, y vuelve a buscar.</div>';break;}await esperaMs(2000);continue;}
       if(r.estado==='hecho'){muestra(r.resp,body,null);cargaRec();break;}
       if(r.estado==='error'){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;break;}
@@ -1312,7 +1316,7 @@ async function mejorCompra(){const r=await api('compra',{grupos:[...marcados]});
     ${pl.pedidos.map(o=>`<div class="ped"><b>${esc(nombreT(o.tienda))}</b> · ${o.juegos.length} juego${o.juegos.length>1?'s':''} · ${euro(o.subtotal)} + ${o.envio>0?euro(o.envio)+' envío':'envío gratis'}${pl.desconocido.includes(o.tienda)?' <span class="mut">(envío estimado: pon el suyo en Ajustes)</span>':''}
       ${o.juegos.map(j=>`<a href="${esc(j.url)}" target="_blank" rel="noopener">· ${esc(nom(j.grupo))} — ${euro(j.precio)} ↗</a>`).join('')}</div>`).join('')}</div>`).join('');}
 async function cargaRebajas(){let c;try{c=await api('rebajas');}catch(e){return;}
-  $('ml-rebajas').innerHTML=c&&c.nombre?`<div class="ml-reb">🏷️ ${c.ya?`Estás en <b>${esc(c.nombre)}</b>: buen momento para revisar precios.`:`Dentro de ${c.dias} día${c.dias===1?'':'s'} empieza <b>${esc(c.nombre)}</b>: si no corre prisa, quizá convenga esperar.`}</div>`:'';}
+  $('ml-rebajas').innerHTML=c&&c.nombre?`<div class="ml-reb">🏷️ ${c.ya?`Estás en <b>${esc(c.nombre)}</b>: buen momento para revisar precios.`:`Dentro de ${c.dias} día${c.dias===1?'':'s'} ${/^(las|los) /i.test(c.nombre)?'empiezan':'empieza'} <b>${esc(c.nombre)}</b>: si no corre prisa, quizá convenga esperar.`}</div>`:'';}
 // ¿Buen momento? El mejor precio de ahora frente a lo que se le ha visto (su precio habitual y su mínimo)
 function momento(p){const ahora=p.mejor.precio;
   if(p.mediana!=null&&p.mediana>p.minimo+0.01&&ahora<=p.minimo+0.01)return '🟢 el precio más bajo que se le ha visto';
@@ -1340,7 +1344,7 @@ async function cargaMiLista(){let l;try{l=await api('milista');}catch(e){return;
   $('ml').querySelectorAll('[data-mlo]').forEach(b=>b.onclick=async()=>{const p=miLista[+b.dataset.mlo];
     await pideObjetivo([{grupo:p.objetivo_clave,titulo:p.mejor.titulo,deVigilada:true,precio:p.mejor.precio,objetivo_producto:p.objetivo_propio?p.objetivo:null}]);cargaMiLista();});}
 async function cargaSeg(){cargaMiLista();cargaRebajas();if(!$('s-id').value)pintaSin();const [l,h]=await Promise.all([api('seguimientos'),api('historico_vigiladas').catch(()=>({}))]);
-  histAmz=h&&!h.error?h:{};pintaSeg(l);}
+  histAmz=h&&!h.error?h:{};if(Array.isArray(l))pintaSeg(l);else aviso((l&&l.error)||'No se pudo consultar tus vigiladas');}
 const fechaCorta=f=>f?f.split('-').reverse().join('/'):'';
 function histAmzResumen(s){const it=histAmz[s.id]||[];if(!it.length)return '';
   const mn=it.reduce((a,b)=>b.minimo<a.minimo?b:a),mx=it.reduce((a,b)=>b.maximo>a.maximo?b:a),corto=t=>esc(t.length>38?t.slice(0,38)+'…':t);
@@ -1368,7 +1372,7 @@ function tarjetaSeg(s){
   const obj=s.objetivo_juego!=null?s.objetivo_juego:s.objetivo,tope=s.pmax!=null&&(obj==null||s.pmax<obj);
   const avisaA=tope?s.pmax:obj;
   const porque=tope?(obj!=null?` (su precio máximo: tu 🎯 de ${euro(obj)} queda por encima)`:' (su precio máximo)'):s.objetivo_juego!=null?' (tu 🎯 de este juego)':'';
-  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${porque}`,s.bajo_historico&&avisaA==null&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'nunca (no tiene condición de aviso: solo guarda el historial de precios)';
+  const reglas=[avisaA!=null&&`cuesta <b>${euro(avisaA)}</b> o menos${porque}`,s.bajo_historico&&avisaA==null&&`está un <b>${s.bajo_historico} %</b> por debajo de su precio habitual`].filter(Boolean).join(' o ')||'vuelve a haber stock donde estaba agotado (no le has puesto precio de aviso)';
   const canales=s.canales.split(',').map(c=>({app:'pestaña Avisos',telegram:'Telegram',correo:'correo'}[c]||c)).join(' y ');
   const est=revisando(s)?'<span class="tag run estado-seg">Revisándose…</span>':s.activo?'<span class="tag ok estado-seg">Activa</span>':'<span class="tag estado-seg">En pausa</span>';
   const rango=`${s.pmin!=null?` · desde ${euro(s.pmin)}`:''}${s.pmax!=null?` · hasta ${euro(s.pmax)}`:''}`;
@@ -1426,7 +1430,7 @@ function editaSeg(id){const s=segs.find(x=>x.id===id);sinTiendas=new Set((s.opci
   $('s-horas').value=s.cada_horas;$('s-sinag').checked=!!s.sin_agotados;$('s-idioma').value=(s.opciones&&s.opciones.idioma)||(s.castellano?'castellano':'todos');
   const o=s.opciones||{};$('s-preventas').checked=!!o.preventas;$('s-conenvio').checked=!!o.con_envio;$('s-segmano').checked=!!o.segunda_mano;$('s-abierta').checked=!!o.abierta;$('s-region').value=o.region||'es';$('s-paginas').value=o.paginas||'';$('s-alguna').value=o.alguna||'';marcaTipos(o.tipos);
   $('c-telegram').checked=s.canales.includes('telegram');$('c-correo').checked=s.canales.includes('correo');ayudaIdioma();muestraFormSeg();}
-async function pausa(id){const s=segs.find(x=>x.id===id);const l=await api('seguimientos',{accion:'guardar',...s,activo:!s.activo,sin_agotados:!!s.sin_agotados});
+async function pausa(id){const s=segs.find(x=>x.id===id);const l=await api('seguimientos',{accion:'pausar',id,activo:!s.activo});
   if(l.error){aviso(l.error);return;}pintaSeg(l);
   aviso(s.activo?'En pausa: no se revisará sola hasta que la reanudes (no se borra nada)'
     :(Date.now()/1000-(s.ultima||0)>=s.cada_horas*3600?`Reanudada: se revisará en cuanto le toque (las automáticas van de una en una, cada 10 min) y luego cada ${s.cada_horas} h`:`Reanudada: la próxima revisión, ${proxima(s)}`));}
@@ -1557,7 +1561,7 @@ $('srv-reiniciar').onclick=()=>saleSrv('reiniciar');$('srv-cerrar').onclick=()=>
 setInterval(()=>{if(document.visibilityState==='visible')cargaServicio();},60000);
 
 /* ajustes */
-async function cargaAjustes(){cargaServicio();const a=await api('ajustes');
+async function cargaAjustes(){cargaServicio();const a=await api('ajustes');if(a.error){aviso(a.error);return;}
   const sucio=ajustesGuardados!==null&&ajustesClave()!==ajustesGuardados;     // vuelves con cambios sin guardar: no se pisan
   if(!sucio){$('a-token').value=a.telegram_token;$('a-chat').value=a.telegram_chat;$('a-clave').value=a.busqueda_clave||'';
     $('a-srv').value=a.smtp_servidor;$('a-pto').value=a.smtp_puerto;$('a-usr').value=a.smtp_usuario;$('a-clv').value=a.smtp_clave;$('a-dst').value=a.correo_destino;

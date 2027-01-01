@@ -1,6 +1,9 @@
 """Descarga de páginas con la biblioteca estándar."""
 import gzip
 import re
+import string
+import threading
+import urllib.parse
 import urllib.request
 import urllib.error
 
@@ -20,6 +23,18 @@ class _Redirige(urllib.request.HTTPRedirectHandler):
 
 
 _ABRIDOR = urllib.request.build_opener(_Redirige)
+_hilo = threading.local()       # la última petición de este hilo y dónde acabó
+
+
+def acabo_en(url):
+    """Dirección final de la última petición de este hilo, si fue a `url` y hubo redirección; None si no."""
+    url, (pedida, final) = _escapa(url), getattr(_hilo, "ultima", (None, None))
+    return final if pedida == url and final != url else None
+
+
+def _escapa(url):
+    """La dirección con sus acentos y espacios codificados: sin esto, Python no llega a pedirla."""
+    return urllib.parse.quote(url, safe=string.punctuation)
 
 
 def _abre(req, timeout):
@@ -30,6 +45,7 @@ def _abre(req, timeout):
 def get(url, timeout=25):
     """Devuelve (estado, texto). Lanza URLError si la red falla. Respeta el ritmo máximo de cada web (ritmo.py), también en
     las redirecciones."""
+    url = _escapa(url)
     ritmo.espera(url)
     ritmo.justo_antes(url)
     req = urllib.request.Request(url, headers={
@@ -41,6 +57,7 @@ def get(url, timeout=25):
     try:
         with _abre(req, timeout=timeout) as r:
             data = r.read()
+            _hilo.ultima = (url, getattr(r, "url", None) or url)
             if r.headers.get("Content-Encoding") == "gzip":
                 data = gzip.decompress(data)
             return r.status, decodifica(data, r.headers.get_content_charset())

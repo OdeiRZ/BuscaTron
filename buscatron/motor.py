@@ -1,9 +1,10 @@
 """Motor de búsqueda: consulta tiendas en paralelo, pagina, filtra y ordena."""
 import concurrent.futures as cf
 import re
+import socket
 import threading
 import time
-from urllib.parse import urlparse
+from urllib.parse import unquote_plus, urlparse, urlsplit
 
 from . import ajustes, bd, fetch, extract, descubre, importar, navegador, progreso, ritmo, tiendas as cfg
 
@@ -127,12 +128,26 @@ def _candidatas(t, consulta, get):
     return unicas, None
 
 
+def _buscador_nuevo(url, consulta, html):
+    """La dirección nueva del buscador de una tienda, si la que se pidió redirige a una página que ha perdido lo que buscabas
+    (Goblin Trader pasó de /buscar a /es/buscar y respondía «Nada que buscar»: parecía que no tenía nada). None si no es eso."""
+    final = fetch.acabo_en(url)
+    if not final:
+        return None
+    dicho = set(extract.normaliza(unquote_plus(urlsplit(final).path + " " + urlsplit(final).query)).split())
+    if dicho & set(extract.normaliza(consulta).split()):
+        return None
+    nueva = descubre.plantilla(html, final)
+    return nueva if nueva and cfg.url_busqueda(nueva, consulta) != url else None
+
+
 def _intenta(t, consulta, get, paginas=1, con_estado=False):
     urls, err = _candidatas(t, consulta, get)
     if err:
         return [], err
     nada_fiable, fallo_404 = False, None     # su buscador de verdad respondió sin ese producto; una dirección que no existe
-    for n, (pl, url, fiable) in enumerate(urls[:MAX_INTENTOS]):
+    cambiada, urls = False, urls[:MAX_INTENTOS]
+    for n, (pl, url, fiable) in enumerate(urls):       # puede crecer en una: la dirección nueva de su buscador
         if n:
             time.sleep(PAUSA)
         st, html = get(url)
@@ -151,6 +166,15 @@ def _intenta(t, consulta, get, paginas=1, con_estado=False):
         if items and (t.get("envio") is None or t.get("envio_gratis") is None):
             _apunta_envio(t["host"], html)
         if not items:
+            if navegador.desafio(st, RECAPTCHA.sub("", html)):         # no es «no tiene nada»: es una comprobación de que eres humano
+                raise navegador.Desafio("la tienda pide una comprobación humana")
+            nueva = _buscador_nuevo(url, consulta, html) if fiable and not cambiada else None
+            if nueva:
+                cambiada, err, fallo_404 = True, NO_BUSCADOR, NO_BUSCADOR
+                urls.append((nueva, cfg.url_busqueda(nueva, consulta), True))
+                continue
+            if cambiada and n == len(urls) - 1 and not fetch.acabo_en(url):
+                t["plantilla"] = pl        # su buscador nuevo responde, aunque hoy no tenga esto: la próxima vez, directo a él
             err, nada_fiable = SIN_COINCIDENCIAS, nada_fiable or fiable
             continue
         t["plantilla"] = pl
@@ -285,6 +309,9 @@ def _repaso(t, plantilla, consulta, nav):
             st, html = navegador.get(url, visible=True if nav["visible"] else None, esperar_humano=90 if nav["visible"] else 0)
         else:
             st, html = fetch.get(url)
+    except navegador.Desafio:                       # un captcha también aquí: las revisiones automáticas esperan unas horas
+        _apunta_captcha(t["host"], time.time())
+        return None
     except Exception:                               # el repaso nunca estropea lo ya encontrado
         return None
     if st in (401, 403, 429):              # también aquí: el rechazo cuenta, como en el listado
@@ -324,9 +351,26 @@ def _tienda_base(t, consulta, nav=None, paginas=1):
             return h, [], SIN_NAVEGADOR
         if any(k in str(e) for k in ("navegador tenía demasiadas páginas", "navegador se ha cerrado", "has been closed")):
             return h, [], COLA_NAVEGADOR          # el Chrome de BuscaTron (su cola o un cierre), no la tienda
-        if isinstance(e, OSError) and "navegador" not in str(e):   # tiempo agotado, conexión rechazada… (no la cola de Chrome)
-            marca_caida(h)
+        # tiempo agotado, conexión rechazada… (no la cola de Chrome), también cuando la tienda se lee con Chrome
+        if isinstance(e, OSError) and "navegador" not in str(e) or CORTE_CHROME.search(str(e)):
+            if not _sin_internet(e):         # si es tu conexión la que no va, ninguna tienda tiene la culpa: no se las hace esperar
+                marca_caida(h)
         return h, [], f"no se pudo conectar ({str(e)[:60]})"
+
+
+RECAPTCHA = re.compile(r"re-?captcha|[gh]-?captcha", re.I)      # «protegido por reCAPTCHA»: un aviso legal, no una comprobación
+CORTE_CHROME = re.compile(r"net::ERR_(?:CONNECTION|TIMED_OUT|ADDRESS_UNREACHABLE)")      # la tienda no acepta la conexión
+
+
+def _sin_internet(e):
+    """¿El fallo es de la conexión del PC? No se encontró el nombre de la tienda y tampoco se encuentra otro que existe seguro."""
+    if not isinstance(getattr(e, "reason", e), socket.gaierror):
+        return False
+    try:
+        socket.getaddrinfo("api.telegram.org", 443)
+        return False
+    except OSError:
+        return True
 
 
 CAPTCHA_HORAS = 6         # las revisiones automáticas no vuelven a una tienda que pidió captcha hasta pasadas estas horas
@@ -538,14 +582,14 @@ FICHAS_POR_BUSQUEDA = 3   # fichas que se leen por tienda en cada búsqueda para
                           # una espera su turno del ritmo por tienda)
 
 
-def stock_de_fichas(urls):
-    """{url: (agotado, preventa)} de las fichas leídas hace menos de FICHA_HORAS que lo dicen (None = no lo dice)."""
+def stock_de_fichas(urls, horas=FICHA_HORAS):
+    """{url: (agotado, preventa)} de las fichas leídas hace menos de `horas` que lo dicen (None = no lo dice)."""
     urls, r = list(dict.fromkeys(urls)), {}
     with bd.conecta() as c:
         for i in range(0, len(urls), 500):
             trozo = urls[i:i + 500]
             for f in c.execute("SELECT url, agotado, preventa FROM fichas WHERE ts > ? AND (agotado IS NOT NULL OR preventa IS NOT NULL) "
-                               "AND url IN (%s)" % ",".join("?" * len(trozo)), [time.time() - FICHA_HORAS * 3600] + trozo):
+                               "AND url IN (%s)" % ",".join("?" * len(trozo)), [time.time() - horas * 3600] + trozo):
                 r[f["url"]] = (None if f["agotado"] is None else bool(f["agotado"]), None if f["preventa"] is None else bool(f["preventa"]))
     return r
 
@@ -904,7 +948,13 @@ def clave_objetivo(x, objs):
     if tipo_de(x["titulo"]) in ("accesorio", "lote"):
         return None
     n = extract.normaliza(x["titulo"])
-    return next((k for k in objs if k.startswith("f:") and encaja_frase(n, k[2:])), None)
+    k = next((k for k in objs if k.startswith("f:") and encaja_frase(n, k[2:])), None)
+    if k or not (x.get("grupo") or "").startswith("f:"):
+        return k
+    # En una vigilada todo lo que encaja con su búsqueda es el mismo juego: el 🎯 que pusiste desde una tienda («La Profecía de los
+    # Reyes, ampliación twilight imperium 4º edición») vale para todas, no solo para la que lo llama así. Si hay varios, el más bajo.
+    return min((o for o, d in objs.items() if o.startswith("c:") and tipo_de(d["titulo"]) not in ("accesorio", "lote")
+                and encaja_frase(extract.normaliza(d["titulo"]), x["grupo"][2:])), key=lambda o: (objs[o]["precio"], o), default=None)
 
 
 def objetivo_para(x, objs):
@@ -956,7 +1006,7 @@ def historial_producto(grupo, filtro=None):
         if grupo.startswith("f:"):
             f = grupo[2:]
             titulos = [t for (t,) in c.execute("SELECT DISTINCT titulo FROM precios")
-                       if encaja_frase(extract.normaliza(t), f)]
+                       if grupo_de(t, [f]) == grupo]            # como al agrupar: sin accesorios ni lotes
             filas = []
             for i in range(0, len(titulos), 500):
                 trozo = titulos[i:i + 500]
@@ -1234,7 +1284,7 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
                 kept += 1
         informe["Búsqueda abierta"] = {"encontrados": kept, "error": info if not kept else None,
                                        "caida": bool(info) and info.startswith("no se pudo") and not kept}   # «no encontré precios» sí respondió
-    cfg.aplica_descubiertas({t["host"]: (t.get("plantilla"), bool(t.get("js"))) for t in lista       # plantillas descubiertas
+    cfg.aplica_descubiertas({t["host"]: (t.get("plantilla"), bool(t.get("js")), aprendido[t["host"]][0]) for t in lista       # plantillas descubiertas
                              if (t.get("plantilla"), bool(t.get("js"))) != aprendido[t["host"]]})
     registra_estado({h: {"brutos": i.get("brutos", 0), "error": i.get("error_tienda")} for h, i in informe.items() if "brutos" in i}, consulta)
     guarda_envios_vistos()
@@ -1252,7 +1302,8 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     for x in res:
         if not x["agotado"] and x.get("origen") != "segunda_mano":            # la segunda mano no marca el precio de mercado
             precios_grupo.setdefault(x["grupo"], {})
-            precios_grupo[x["grupo"]].setdefault(x["tienda"], x["precio"])          # una vez por tienda
+            p = precios_grupo[x["grupo"]]
+            p[x["tienda"]] = min(p.get(x["tienda"], x["precio"]), x["precio"])        # una vez por tienda: su precio más bajo
     pvps = {g: pvp_de(list(p.values())) for g, p in precios_grupo.items()}
     for x in res:
         pvp = pvps.get(x["grupo"])
@@ -1278,7 +1329,8 @@ def buscar(consulta, incluir="", excluir="", ocultar_agotados=True, hosts=None, 
     previo = historial_previo({x["url"] for x in res})
     objs = objetivos()
     for x in res:
-        x["objetivo_producto"] = objetivo_para(x, objs)
+        k = clave_objetivo(x, objs) if objs else None
+        x["objetivo_producto"], x["objetivo_clave"] = (objs[k]["precio"], k) if k else (None, None)
         if "idioma" not in x:
             x["idioma"], x["idioma_seguro"] = idioma_de(x["titulo"])
         t = por_host.get(x["tienda"], {})

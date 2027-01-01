@@ -3,6 +3,39 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.72] - 2027-01-01
+
+Revisión completa de la aplicación: tus datos, el registro, las tiendas que no daban resultados, la interfaz (390 a 1920 px, claro y oscuro) y todo el código.
+
+### Corregido: tiendas
+- **Goblin Trader** no daba ningún resultado (0 de 107 consultas): cambió la dirección de su buscador. Cuando una tienda redirige a una página que ha perdido lo que buscabas, se toma el buscador nuevo de esa página y se recuerda.
+- **Don Dino**: se perdían los productos sin rebaja, porque su único precio va marcado como «regular-price» y se tomaba por el tachado.
+- **Just Freak** pide una comprobación humana en castellano («Un momento…») y salía como «no tiene nada»: ahora lo dice.
+- Precios con los céntimos en otro elemento (29<sup>99</sup> €) o con el número y el € separados (29.99, 1.299,00).
+- Un enlace mal escrito ya no deja sin resultados a toda la tienda, ni una web rara a toda la búsqueda abierta; los textos del pie de la página («Preventas», «Ocultar agotados») ya no se atribuyen al último producto.
+- Ficha con variantes: si la primera está agotada y queda otra, está disponible, al precio de la que queda.
+- Si se va internet en casa, ya no se hace esperar a todas las tiendas como si no respondieran. Una tienda que corta la conexión al leerla con Chrome sí espera, como las demás, y un captcha en la búsqueda de repaso también cuenta.
+- Si cambias la dirección de una tienda mientras hay una búsqueda en marcha, se queda la tuya.
+
+### Corregido: vigiladas y avisos
+- El 🎯 que pones a un juego desde una tienda vale para todas las tiendas de la vigilada que lo busca, aunque cada una lo llame de otra forma.
+- El historial de un juego ya no cuenta sus accesorios (un inserto de 10 € salía como su mínimo); el PVP usa el precio más bajo de cada tienda.
+- Lo que su ficha dice que está agotado sigue agotado en Mi lista hasta la siguiente revisión (volvía a salir a las 6 horas).
+- Bajar el precio máximo de una vigilada oculta los avisos que se pasan en vez de borrarlos: si lo vuelves a subir, reaparecen sin mandártelos otra vez.
+- `/revisar` en Telegram sigue con las demás si una falla. Lo pegado a mano ya no toma el «Agotado» del producto siguiente.
+
+### Corregido: aplicación
+- Con la página abierta en otro sitio (el móvil), encender o apagar una tienda ya no apaga las añadidas después, y pausar una vigilada no deshace lo que editaste.
+- «No consultarla» se respeta al añadir una tienda solo con su nombre, y volver a añadir una que era «solo enlace» no la pone en automático.
+- Buscar solo símbolos o espacios ya no consulta todas las tiendas.
+- Un botón que no consigue hablar con BuscaTron lo dice; un error del servidor ya no deja la lista de tiendas o de vigiladas en blanco, ni una búsqueda dando vueltas sin fin.
+- Más contraste del color de acento en modo claro. El texto de un aviso de «vuelve a haber stock» ya no dice «nunca».
+- El registro ya no se llena de errores cuando el móvil corta la conexión.
+
+### Interno
+- La lista de tiendas se escribe en el disco antes de sustituir a la anterior (un apagón no la deja vacía). Al compactar el historial se conserva el precio de cada vigilada.
+- Pruebas: 658 distintas. Las 938 que decía antes contaban muchas repetidas: unas clases heredaban las pruebas de otras y se ejecutaban varias veces.
+
 ## [0.25.71] - 2027-01-01
 
 ### Corregido

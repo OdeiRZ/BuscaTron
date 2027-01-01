@@ -19,11 +19,11 @@ RUTAS = [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
          r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe",
          r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
          r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"]
-DESAFIO = re.compile(r"captcha|verify you are human|just a moment|attention required|are you a robot|"
+DESAFIO = re.compile(r"captcha|verify you are human|just a moment|<title>\s*un momento|mientras se verifica su|attention required|are you a robot|"
                      r"comprobaci[oó]n de seguridad|no eres un robot|robot check|acceso denegado|access denied|verificaci[oó]n de seguridad|cloudflare", re.I)
 
 
-RETO = re.compile(r"captcha|verify you are human|just a moment|are you a robot|comprobaci[oó]n de seguridad|no eres un robot|"
+RETO = re.compile(r"captcha|verify you are human|just a moment|<title>\s*un momento|mientras se verifica su|are you a robot|comprobaci[oó]n de seguridad|no eres un robot|"
                   r"robot check|verificaci[oó]n de seguridad|challenge", re.I)     # una comprobación que puedes resolver
 RECHAZO = re.compile(r"access denied|acceso denegado|you have been blocked|has sido bloquead", re.I)
 

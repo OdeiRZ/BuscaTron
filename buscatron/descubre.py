@@ -1,6 +1,6 @@
 """Descubre la URL de búsqueda de una tienda leyendo el formulario de su portada."""
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlencode
+from urllib.parse import urljoin, urlencode, urlsplit
 
 CAMPOS = ("s", "q", "search", "search_query", "query", "keyword", "keywords", "term", "searchterm")
 
@@ -23,6 +23,10 @@ class _Forms(HTMLParser):
             self._f = None
 
 
+def _dominio(url):
+    return (urlsplit(url).hostname or "").split(".")[-2:]
+
+
 def plantilla(html, base):
     """Devuelve una URL con {q} o None."""
     p = _Forms()
@@ -36,6 +40,8 @@ def plantilla(html, base):
         nombre = buscador[0][0]
         extra = [(n, v) for n, t, v in f["campos"] if n != nombre and t == "hidden"]
         url = urljoin(base, f["action"] or "/")
+        if _dominio(url) != _dominio(base):       # un buscador de otra web (Google…): no es el de la tienda
+            continue
         sep = "&" if "?" in url else "?"
         return url + sep + urlencode(extra + [(nombre, "\0")]).replace("%00", "{q}")
     return None

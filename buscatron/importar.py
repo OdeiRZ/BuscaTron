@@ -67,13 +67,16 @@ def parsea(texto, consulta, base=""):
     for k, i in enumerate(idx):
         fin = min(idx[k + 1] if k + 1 < len(idx) else len(lineas), i + MAX_BLOQUE)
         bloque = lineas[i:max(fin, i + 1)]
-        precios = _precios(lineas[i])
-        for l in bloque[1:]:                       # solo el grupo de precios pegado al título (el anterior y el actual)
+        precios, cerrado = _precios(lineas[i]), False
+        for j, l in enumerate(bloque[1:], 1):      # solo el grupo de precios pegado al título (el anterior y el actual)
             p = _precios(l)
+            if p and cerrado:
+                bloque = bloque[:max(j - 1, 1)]    # otro precio: es de otro producto, y la línea de antes, su nombre
+                break
             if p:
                 precios += p
             elif precios:
-                break                              # lo que venga después es de otro producto
+                cerrado = True
         if not precios:
             continue
         titulo = _sin_precios(lineas[i])

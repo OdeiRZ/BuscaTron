@@ -9,7 +9,11 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlsplit, urlu
 
 # «1.299 €» y «2.500€» llevan punto de miles (antes se leían 299 y 500); «29.99 €» y «1.50 €», punto decimal.
 PRECIO = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d+(?:\.\d{1,2})?)\s*(?:€|eur(?:os?)?\b)", re.I)   # «eur» entero: «2 Europa» no es un precio
-NUM_SUELTO = re.compile(r"\d+(?:,\d{1,2})?")           # «<b>12,6</b> €»: el número y el € en trozos distintos
+NUM_SUELTO = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?")   # «<b>12,6</b> €»: el número y el € en trozos distintos
+ENTERO_SUELTO = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(,?)")                  # «29<sup>99</sup> €», «29,<sup>99</sup> €»: los euros…
+CENTIMOS = re.compile(r"([.,]?)(\d{2})(?=\s*(?:€|eur(?:os?)?\b|$))", re.I)      # …y sus céntimos en otro elemento
+CLASE_CENTIMOS = re.compile(r"(?<![a-z])(?:cents?|c[eé]ntimos?|decimals?|fraction)(?![a-z])", re.I)      # no «text-center»
+PIE_TARJETA = re.compile(r"card|product|item", re.I)
 ANTES_DEL_DESCUENTO = re.compile(r"\s*[-−–]\s*\d+(?:[.,]\d+)?\s*%\s*=")   # «15,75 € - 20% = 12,6 €»: el primero ya no vale
 PRECIO_ANTES = re.compile(r"(?:€|\beur(?:os?)?\b)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)", re.I)
 MILES = re.compile(r"\d{1,3}(?:\.\d{3})+")
@@ -45,6 +49,16 @@ def precio_texto(s):
     return a_numero(s.replace(".", "") if MILES.fullmatch(s) else s)
 TACHADO_PARTES = {"old", "regular", "before", "compare", "was", "strike", "strikethrough", "through", "tachado", "tachada", "antes",
                   "original", "msrp", "saving", "savings", "ahorro", "ahorras", "reduction", "rebaja"}
+
+
+def une(base, href):
+    """La dirección completa de un enlace, o «» si está mal escrita («http://[contacto»): un enlace roto no estropea la página."""
+    try:
+        u = urljoin(base, href or "")
+        urlsplit(u)
+        return u
+    except ValueError:
+        return ""
 
 
 def es_tachado(attrs):
@@ -186,13 +200,16 @@ class _Parser(HTMLParser):
         self._a = None
         self._tachado = 0
         self._suelto = None     # número sin € del trozo de texto anterior
+        self._entero = None     # los euros del trozo anterior, por si los céntimos van en otro elemento
+        self._es_cent = False   # ¿el último elemento abierto es el de los céntimos (<sup>, class="cents"…)?
+        self._regular = 0       # dentro de un «regular-price»: el precio de antes o, si la tarjeta no tiene otro, el suyo
         self._oculto = 0
         self._pila = []
         self._skip = 0
 
     def _candidato_siguiente(self, nivel, href, palabra=False):
-        h = urljoin(self.base, href or "")
-        if not href or href.startswith(("#", "javascript")) or h == self.base:
+        h = une(self.base, href)
+        if not h or not href or href.startswith(("#", "javascript")) or h == self.base:
             return
         if nivel == 1:
             self.siguiente[1] = self.siguiente[1] or h
@@ -206,7 +223,8 @@ class _Parser(HTMLParser):
         """rel=next; si no, un enlace con texto «Siguiente»; si no, uno por clase CSS que tenga pinta de paginación
         (así no se confunde con los botones de un carrusel de productos)."""
         if self.siguiente[1]:
-            return self.siguiente[1]
+            ruta, _, q = self.siguiente[1].partition("?")
+            return ruta + "?" + q.replace("?", "&") if "?" in q else self.siguiente[1]     # Goblin Trader: «?s=catan?page=2»
         for h in [h for h, _ in self._sig_texto] + self._sig_clase:      # con dirección de paginación
             if PAGINA.search(h):
                 return h
@@ -217,16 +235,21 @@ class _Parser(HTMLParser):
         if tag in ("script", "style", "noscript"):
             self._skip += 1
         marca = bool(tag in ("del", "s", "strike") or es_tachado(a))
+        regular = marca and tag not in ("del", "s", "strike") and not es_tachado({**a, "class": re.sub("regular", "", a.get("class") or "", flags=re.I)})
         oculto = bool("hidden" in a or OCULTO.search(a.get("style", "") or ""))
+        self._es_cent = tag == "sup" or bool(CLASE_CENTIMOS.search(a.get("class") or ""))
+        if tag == "footer" and not PIE_TARJETA.search(a.get("class") or "") and [t for t, *_ in self._pila] in (["html", "body"], ["body"]):
+            self.eventos.append(("fin",))         # el pie de la página (cuelga de ella), no el de una tarjeta: ahí ya no hay productos
         if tag not in VACIAS:
-            self._pila.append((tag, marca, oculto))
+            self._pila.append((tag, marca, oculto, regular))
             self._tachado += marca
             self._oculto += oculto
+            self._regular += regular
         if tag == "link" and "next" in (a.get("rel") or "").lower().split():
             self._candidato_siguiente(1, a.get("href"))
-        if tag == "a" and a.get("href"):
+        if tag == "a" and a.get("href") and une(self.base, a["href"]):
             etiquetas = " ".join(a.get(k, "") or "" for k in ("class", "aria-label", "title"))
-            self._a = {"href": urljoin(self.base, a["href"]), "raw": a["href"], "txt": [], "title": a.get("title", ""), "p": [], "x": [],
+            self._a = {"href": une(self.base, a["href"]), "raw": a["href"], "txt": [], "title": a.get("title") or "", "p": [], "x": [], "r": [],
                        "ini": len(self.eventos), "rel_next": "next" in (a.get("rel") or "").lower().split(),
                        "clase_next": bool(re.search(r"\bnext\b|siguiente", etiquetas, re.I))}
         if tag == "img" and self._a is not None and a.get("alt"):
@@ -234,7 +257,7 @@ class _Parser(HTMLParser):
         if a.get("itemprop") == "price" and a.get("content") and not self._tachado:    # precio de los microdatos (el bueno)
             v = a_numero(a["content"])
             if v:
-                self.eventos.append(("p", v))
+                self._precio(v)
         if a.get("itemprop") == "availability" and a.get("content"):                  # stock de los microdatos
             disp = a["content"].lower()
             if any(k in disp for k in ("outofstock", "soldout", "discontinued")):
@@ -247,10 +270,12 @@ class _Parser(HTMLParser):
             self._skip -= 1
         if tag in VACIAS:
             return
-        while self._pila:
-            t, marca, oculto = self._pila.pop()
+        self._es_cent = False
+        while any(t == tag for t, *_ in self._pila):       # un cierre suelto, de algo que no está abierto, no cierra nada
+            t, marca, oculto, regular = self._pila.pop()
             self._tachado -= marca
             self._oculto -= oculto
+            self._regular -= regular
             if t == tag:
                 break
         if tag == "a" and self._a is not None:
@@ -268,7 +293,7 @@ class _Parser(HTMLParser):
             elif a["clase_next"]:
                 self._candidato_siguiente(3, a["raw"])
             if not ARCHIVO.search(urlsplit(a["href"]).path):   # el enlace a la foto (galerías de WooCommerce) no es el producto
-                self.eventos.append(("a", a["href"], txt, a["p"], a["x"], a["ini"]))
+                self.eventos.append(("a", a["href"], txt, a["p"], a["x"], a["ini"], a["r"]))
             self._a = None
 
     def _precio(self, v):
@@ -285,14 +310,25 @@ class _Parser(HTMLParser):
         if not d:
             return
         suelto, self._suelto = self._suelto, None
+        entero, self._entero = self._entero, None
         if not self._tachado:
-            moneda = re.match(r"(?:€|eur(?:os?)?\b)", d, re.I)
-            if suelto and moneda and not NO_ES_PRECIO_DESPUES.match(d, moneda.end()):
+            num, c = d, CENTIMOS.match(d)
+            if entero and c and (self._es_cent or entero[1] or c.group(1)):        # «29» + «99 €»: 29,99 €, no 99 €
+                num = f"{entero[0]},{c.group(2)}{d[c.end():]}"
+            moneda = re.match(r"(?:€|eur(?:os?)?\b)", num, re.I)
+            if suelto and moneda and not NO_ES_PRECIO_DESPUES.match(num, moneda.end()):
                 self._precio(suelto)
-            for v in precios_en(d):
+            for v in precios_en(num):
                 self._precio(v)
-            if NUM_SUELTO.fullmatch(d):
-                self._suelto = precio_texto(d)
+            if NUM_SUELTO.fullmatch(num):
+                self._suelto = precio_texto(num)
+            e = ENTERO_SUELTO.fullmatch(d)
+            self._entero = e.groups() if e and num == d else None
+        elif self._tachado == self._regular:      # «regular-price»: en unas tiendas el de antes, en otras el único que hay
+            for v in precios_en(d):
+                self.eventos.append(("r", v))
+                if self._a is not None:
+                    self._a["r"].append(v)
         if self._a is not None:
             self._a["x"].append(d)
         self.eventos.append(("x", d))
@@ -327,7 +363,7 @@ def _ficha_unica(html, base, palabras):
     de otra parte de la página (MarketPvp: 19,75 € en vez de 35,95 €)."""
     m = _CANONICA.search(html)
     canonica = re.search(r"""\shref=(["'])(.*?)\1""", m.group(0)) if m else None      # el href de verdad (no data-href) y con su comilla
-    canonica = urljoin(base, _html.unescape(canonica.group(2))) if canonica else ""
+    canonica = une(base, _html.unescape(canonica.group(2))) if canonica else ""
     if (not canonica or urlparse(canonica).scheme not in ("http", "https") or _BUSQUEDA_URL.search(canonica)
             or urlparse(canonica).path in ("", "/")):
         return None
@@ -338,7 +374,7 @@ def _ficha_unica(html, base, palabras):
             productos += [n for n in _nodos(json.loads(bloque.strip())) if "Product" in (n.get("@type") if isinstance(n.get("@type"), list) else [n.get("@type")]) and "offers" in n]
         except ValueError:
             continue
-    propios = [n for n in productos if n.get("url") and urlparse(urljoin(base, n["url"])).path.rstrip("/") == urlparse(canonica).path.rstrip("/")]
+    propios = [n for n in productos if isinstance(n.get("url"), str) and n["url"] and urlparse(une(base, n["url"])).path.rstrip("/") == urlparse(canonica).path.rstrip("/")]
     if len(productos) > 1 and not propios:
         return None
     es_ficha = bool(propios) or re.search(r"""og:type["']\s+content=["'](?:og:)?product""", html, re.I) or "single-product" in html
@@ -371,7 +407,9 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
     # La tarjeta también acaba donde empieza la de otro producto que NO encaja (su enlace tiene la misma forma de ficha):
     # si no, su «En reposición» se le atribuía al anterior (Dungeon Marvels: Mage Knight salía agotado por el de Krang).
     formas = {_forma(ev[i][1]) for i in encajan}
-    out, vistos, previos = [], set(), {}
+    direcciones = [limpia_url(ev[i][1]) for i in encajan]
+    ultimo = {u: k for k, u in enumerate(direcciones)}         # el último enlace de cada producto
+    out, vistos, previos, regulares = [], set(), {}, {}
     for k, i in enumerate(encajan):
         e = ev[i]
         limite = ev[encajan[k + 1]][5] if k + 1 < len(encajan) else len(ev)   # el siguiente producto empieza ahí
@@ -380,7 +418,9 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
                      and urlparse(limpia_url(ev[j][1])).path != propia), None)
         if otro is not None:
             limite = ev[otro][5]
+        limite = next((j for j in range(i + 1, min(limite, i + 1 + ventana)) if ev[j][0] == "fin"), limite)     # el pie («Preventas») no es suyo
         titulo, textos, precio = e[2], list(e[4]), (e[3][0] if e[3] else None)
+        regular = e[6][0] if e[6] else None
         pv = re.search(r"(\d+(?:[.,]\d{1,2})?)\s*€\s*,\s*\d+(?:[.,]\d{1,2})?\s*€\s*$", titulo) if "Estado:" in titulo else None
         if pv:                                   # Vinted: «..., Estado: Muy bueno, 1.00 €, 1.75 €» (artículo y con protección)
             precio = a_numero(pv.group(1))
@@ -388,9 +428,14 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
             f = ev[j]
             if f[0] == "p" and precio is None:
                 precio = f[1]
+            elif f[0] == "r":
+                regular = regular or f[1]
             elif f[0] == "x":
                 textos.append(f[1])
-        url = limpia_url(e[1])
+        url = direcciones[k]
+        if precio is None:          # el «regular-price» solo vale si la tarjeta no da otro: se decide en su último enlace
+            regulares[url] = regulares.get(url) or regular
+            precio = regulares[url] if k == ultimo[url] else None
         if precio is None and url not in vistos:     # enlace de la imagen: lo que va hasta el del título («Agotado») es suyo
             previos.setdefault(url, []).extend(textos)
         if precio is None or url in vistos or not url.startswith(("http://", "https://")):   # nunca «javascript:» y similares
@@ -466,13 +511,18 @@ def datos_producto(html, url=""):
             tipos = tipo if isinstance(tipo, list) else [tipo]
             if "Product" not in tipos or "offers" not in n:
                 continue
+            ofertas = []
             for o in _nodos(n["offers"]):
                 precio = a_numero(o.get("price") if o.get("price") not in (None, "") else o.get("lowPrice", ""))
                 if precio:
                     disp = str(o.get("availability", "")).lower()
-                    return {"titulo": str(n.get("name", "")).strip(), "precio": precio, "moneda": o.get("priceCurrency", "EUR"),
-                            "agotado": any(s in disp for s in ("outofstock", "soldout", "discontinued")) if disp else None,
-                            "preventa": any(s in disp for s in ("preorder", "presale")) if disp else None, "url": n.get("url") or url}
+                    ofertas.append({"titulo": str(n.get("name", "")).strip(), "precio": precio, "moneda": o.get("priceCurrency", "EUR"),
+                                    "agotado": any(s in disp for s in ("outofstock", "soldout", "discontinued")) if disp else None,
+                                    "preventa": any(s in disp for s in ("preorder", "presale")) if disp else None,
+                                    "url": n["url"] if isinstance(n.get("url"), str) and n["url"] else url})
+            if ofertas:          # con variantes, la primera; si está agotada y queda otra, la más barata que quede
+                quedan = [o for o in ofertas if o["agotado"] is False]
+                return min(quedan, key=lambda o: o["precio"]) if ofertas[0]["agotado"] and quedan else ofertas[0]
     m = _meta(html)
     for clave in ("product:price:amount", "og:price:amount", "price"):
         precio = a_numero(m.get(clave, "")) if m.get(clave) else None

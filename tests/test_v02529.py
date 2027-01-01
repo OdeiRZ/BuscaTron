@@ -18,6 +18,12 @@ def _revisa_con(sid, seg, res, ts=100, modo="todos"):
 
 
 class AvisoQueSube(unittest.TestCase):
+    def __init_subclass__(cls, **k):
+        """Las clases que heredan de esta quieren su preparación y sus ayudas, no repetir sus pruebas: cada prueba, una vez."""
+        super().__init_subclass__(**k)
+        for n in {n for madre in cls.__mro__[1:] for n in vars(madre) if n.startswith("test_")} - set(vars(cls)):
+            setattr(cls, n, None)
+
     def setUp(self):
         d = tempfile.mkdtemp()
         self.p = [mock.patch.object(m, "RUTA", os.path.join(d, n)) for m, n in ((bd, "t.db"), (ajustes, "c.json"), (tiendas, "l.json"))]
@@ -140,9 +146,10 @@ class HistorialDeLaVigilada(AvisoQueSube):
         return (min(p["precio"] for p in pts), max(p["precio"] for p in pts)) if pts else None
 
     def test_sin_lo_que_descarta(self):
-        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "excluir": "inserto", "pmin": 20})
+        sid = seguimiento.guarda({"consulta": "destino de la comunidad", "excluir": "gigante", "pmin": 20})
         self._precio("El Destino de la Comunidad", 59.28)
-        self._precio("Inserto compatible con El Destino de la Comunidad", 10.16)
+        self._precio("El Destino de la Comunidad, edición gigante", 10.16)
+        self._precio("Inserto compatible con El Destino de la Comunidad", 5)               # un accesorio nunca es el juego (v0.25.72)
         self.assertEqual(min(p["precio"] for p in motor.historial_producto("f:destino de la comunidad")["puntos"]), 10.16)
         self.assertEqual(self._min_max(sid), (59.28, 59.28))
 
@@ -1915,6 +1922,56 @@ class StockDePlayPlanet(RevisionIndependiente):
 
     def test_si_su_ficha_no_dice_nada_sigue_saliendo(self):
         self.assertFalse(self._busca(""))
+
+
+class RevisionCompleta(RevisionIndependiente):
+    """v0.25.72: revisión completa de la app del 1/1/2027."""
+    REYES = "f:twilight imperium la profecia de los reyes"
+
+    def test_el_objetivo_puesto_desde_una_tienda_vale_para_todas(self):
+        sid = seguimiento.guarda({"consulta": "Twilight Imperium: La profecía de los reyes", "canales": "app"})
+        motor.pon_objetivo("c:4o ampliacion imperium profecia reye twilight", "La Profecía de los Reyes, ampliación twilight imperium 4º edición", 75)
+        objs = motor.objetivos()
+        de = lambda titulo, grupo=self.REYES: motor.objetivo_para({"titulo": titulo, "grupo": grupo}, objs)       # noqa: E731
+        self.assertEqual(de("La Profecía de los Reyes · Twilight Imperium 4"), 75)            # Atheneas lo llama de otra forma
+        self.assertIsNone(de("Twilight Imperium: La Profecía de los Reyes - Inserto de Folded Space"))
+        self.assertIsNone(de("Twilight Imperium: El Confín del Trueno", "f:twilight imperium el confin del trueno"))
+        self.assertIsNone(de("La Profecía de los Reyes", "c:profecia reye"))                   # fuera de una vigilada, como siempre
+        self.assertEqual(next(s for s in seguimiento.lista() if s["id"] == sid)["objetivo_juego"], 75)   # y su tarjeta lo dice
+
+    def _tienda_que_cambio(self, nueva_html):
+        t, pedidas = {"host": "t.es", "plantilla": "https://t.es/buscar?s={q}"}, []
+        vieja = '<h1>Nada que buscar</h1><form method="get" action="//t.es/es/buscar"><input type="text" name="s"></form>'
+
+        def get(u):
+            pedidas.append(u)
+            motor.fetch._hilo.ultima = (u, u if "/es/" in u else "https://t.es/es/buscar?s=0")
+            return 200, nueva_html if "/es/" in u else vieja
+        with mock.patch.object(motor.time, "sleep"):
+            return t, pedidas, motor._intenta(t, "catan junior", get)
+
+    def test_buscador_que_cambio_de_direccion(self):
+        t, pedidas, (r, err) = self._tienda_que_cambio('<a href="/es/1-catan-junior.html">Catan Junior</a> 20,00 €')
+        self.assertEqual((len(r), err, len(pedidas)), (1, None, 2))
+        self.assertEqual(t["plantilla"], "https://t.es/es/buscar?s={q}")
+
+    def test_la_direccion_nueva_se_recuerda_aunque_hoy_no_tenga_nada(self):
+        t, pedidas, (r, err) = self._tienda_que_cambio("<p>Sin productos</p>")
+        self.assertEqual((r, err, len(pedidas)), ([], motor.SIN_COINCIDENCIAS, 2))
+        self.assertEqual(t["plantilla"], "https://t.es/es/buscar?s={q}")
+
+    def test_una_redireccion_que_conserva_la_busqueda_no_es_un_cambio(self):
+        motor.fetch._hilo.ultima = ("https://t.es/buscar?s=catan+junior", "https://www.t.es/buscar?s=catan%20junior")
+        self.assertIsNone(motor._buscador_nuevo("https://t.es/buscar?s=catan+junior", "catan junior", '<form action="/es/b"><input name="s"></form>'))
+
+    def test_comprobacion_humana_en_castellano_no_es_no_tiene_nada(self):
+        h = "<html><head><title>Un momento…</title></head><body>Espere mientras se verifica su solicitud…</body></html>"
+        with self.assertRaises(motor.navegador.Desafio):
+            motor._intenta({"host": "t.es", "plantilla": "https://t.es/?s={q}"}, "catan", lambda u: (200, h))
+
+    def test_pagina_siguiente_mal_escrita_por_la_tienda(self):
+        h = '<link rel="next" href="https://t.es/es/buscar?s=catan?page=2"><a href="/1-catan.html">Catan</a> 20,00 €'
+        self.assertEqual(motor.extract.analiza(h, "https://t.es/es/buscar?s=catan", "catan")[1], "https://t.es/es/buscar?s=catan&page=2")
 
 
 if __name__ == "__main__":

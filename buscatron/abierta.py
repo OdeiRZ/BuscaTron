@@ -157,6 +157,13 @@ def buscadores(consulta, region="es", castellano=True, paginas=2):
 
 
 def _lee_pagina(url, consulta):
+    try:
+        return _lee(url, consulta)
+    except Exception:            # noqa: BLE001  (una web rara no tira la búsqueda entera)
+        return None, []
+
+
+def _lee(url, consulta):
     """Productos de una página hallada: ficha individual (JSON-LD/Open Graph) o listado de una tienda."""
     try:
         st, h = fetch.get(url, timeout=12)
@@ -168,6 +175,8 @@ def _lee_pagina(url, consulta):
     items = extract.extrae(h, url, consulta)
     if not items:
         d = extract.datos_producto(h, url)
+        if d:
+            d["url"] = extract.une(url, d["url"] or url)       # «/juego-123» es de esa web
         if d and not str(d["url"] or url).startswith(("http://", "https://")):
             d = None                            # una dirección rara (javascript:…) no se enlaza nunca
         if d and d["moneda"] in ("EUR", "€", "") and all(extract.encaja(extract.normaliza(d["titulo"] + " " + url), w) for w in palabras):

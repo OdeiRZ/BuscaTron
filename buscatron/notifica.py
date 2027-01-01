@@ -2,6 +2,7 @@
 import http.client
 import json
 import smtplib
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -148,10 +149,10 @@ def correo(asunto, texto, a=None):
         puerto = int(a["smtp_puerto"] or 587)
     except (TypeError, ValueError):
         raise FaltaAjuste("el puerto del correo no es un número: revísalo en Ajustes") from None
-    s = smtplib.SMTP_SSL(a["smtp_servidor"], puerto, timeout=25) if puerto == 465 else smtplib.SMTP(a["smtp_servidor"], puerto, timeout=25)
+    s = smtplib.SMTP_SSL(a["smtp_servidor"], puerto, timeout=25, context=ssl.create_default_context()) if puerto == 465 else smtplib.SMTP(a["smtp_servidor"], puerto, timeout=25)
     with s:                           # se cierra pase lo que pase (también si el servidor no admite STARTTLS)
         if puerto != 465:
-            s.starttls()
+            s.starttls(context=ssl.create_default_context())
         if a["smtp_usuario"]:
             s.login(a["smtp_usuario"], a["smtp_clave"])
         s.send_message(m)

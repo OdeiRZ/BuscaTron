@@ -69,7 +69,8 @@ def lista():
     objs = motor.objetivos()
     for f in filas:
         f["opciones"] = opciones_de(f)      # para la web: un objeto, no un texto
-        k = motor.clave_objetivo({"titulo": f["consulta"]}, objs) if objs else None
+        frases = motor.frases_de_grupo(f["consulta"], f["opciones"].get("alguna", ""), vigilada=True) if objs else []
+        k = motor.clave_objetivo({"titulo": f["consulta"], "grupo": "f:" + frases[0] if len(frases) == 1 else None}, objs) if objs else None
         f["objetivo_juego"] = objs[k]["precio"] if k else None     # tu 🎯 del juego que vigila: manda sobre el de la vigilada
         f["revisando"] = f["id"] in en_curso
         f["revisando_desde"] = en_curso.get(f["id"])     # para que la web diga cuánto lleva
@@ -101,7 +102,7 @@ def guarda(d):
          "canales": d.get("canales", "app") or "app",
          "cada_horas": max(0.25, _num(d.get("cada_horas", 12)) or 12),
          "activo": 1 if d.get("activo", True) else 0}
-    if not v["consulta"]:
+    if not motor.extract.normaliza(v["consulta"]).strip():
         raise ValueError("falta la búsqueda")
     if v["pmin"] is not None and v["pmax"] is not None and v["pmin"] > v["pmax"]:
         raise ValueError("el precio mínimo es mayor que el máximo: no encontraría nada")
@@ -113,10 +114,19 @@ def guarda(d):
         if "activo" not in d:      # editar sin decir nada de la pausa la deja como estaba
             fila = c.execute("SELECT activo FROM seguimientos WHERE id=?", (d["id"],)).fetchone()
             v["activo"] = fila["activo"] if fila else 1
-        c.execute("UPDATE seguimientos SET " + ",".join(f"{k}=?" for k in CAMPOS) + " WHERE id=?",
-                  [v[k] for k in CAMPOS] + [d["id"]])
+        n = c.execute("UPDATE seguimientos SET " + ",".join(f"{k}=?" for k in CAMPOS) + " WHERE id=?",
+                      [v[k] for k in CAMPOS] + [d["id"]]).rowcount
+    if not n:
+        raise ValueError("esa búsqueda vigilada ya no existe (la borraste desde otro sitio): recarga la página")
     limpia_avisos_por_filtros(int(d["id"]))      # los avisos que los filtros nuevos descartan, fuera
     return int(d["id"])
+
+
+def pausa(seg_id, activo):
+    """Pausa o reanuda sin tocar nada más (una página abierta de antes no pisa lo que editaste en otro sitio)."""
+    with bd.conecta() as c:
+        if not c.execute("UPDATE seguimientos SET activo=? WHERE id=?", (int(bool(activo)), seg_id)).rowcount:
+            raise ValueError("esa búsqueda vigilada ya no existe (la borraste desde otro sitio): recarga la página")
 
 
 def borra(seg_id):
@@ -727,7 +737,8 @@ def mi_lista():
                   for x in importar.vigentes(h, seg["consulta"])]
         pegado = [x for x in pegado if modo == "todos" or motor.permite(*motor.idioma_de(x["titulo"]), modo)]
         vivas = [x for x in filas_de[seg["id"]] if not _descartada(x["tienda"])]   # p. ej. comparadores
-        stock, idi = motor.stock_de_fichas([x["url"] for x in vivas]), motor.idiomas_de_fichas([x["url"] for x in vivas])
+        hace = (time.time() - min((x["ts"] for x in vivas), default=time.time())) / 3600      # lo que dijo la ficha vale hasta la próxima revisión
+        stock, idi = motor.stock_de_fichas([x["url"] for x in vivas], hace + motor.FICHA_HORAS), motor.idiomas_de_fichas([x["url"] for x in vivas])
         for x in vivas:                  # lo que dijo su ficha manda sobre el listado
             ago, pre = stock.get(x["url"], (None, None))
             x["agotado"], x["preventa"] = x["agotado"] or bool(ago), x["preventa"] or bool(pre)
@@ -948,12 +959,15 @@ def limpia_avisos_por_filtros(seg_id):
             return 0
         seg = dict(fila)
         filas = c.execute("SELECT id, titulo, precio, tienda, motivo, oculto FROM avisos WHERE seg_id=?", (seg_id,)).fetchall()
-        malos = [r["id"] for r in filas if not cumple(seg, r["titulo"], r["precio"], r["tienda"])]
+        malos = [r["id"] for r in filas if not cumple(seg, r["titulo"], None, r["tienda"])]
+        # fuera del precio nuevo: deja de verse (oculto=2); si vuelves a cambiarlo, reaparece en la siguiente revisión sin mandártelo otra vez
+        fuera = [r["id"] for r in filas if r["id"] not in malos and not r["oculto"] and not cumple(seg, r["titulo"], r["precio"], r["tienda"])]
         # por encima del objetivo nuevo: se ocultan (no se borran), así se recuerda que ya avisó y no se repite si vuelves a subirlo
-        caros = [r["id"] for r in filas if r["id"] not in malos and not r["oculto"] and _fuera_de_objetivo(seg, r)]
+        caros = [r["id"] for r in filas if r["id"] not in malos + fuera and not r["oculto"] and _fuera_de_objetivo(seg, r)]
         c.executemany("DELETE FROM avisos WHERE id=?", [(i,) for i in malos])
+        c.executemany("UPDATE avisos SET oculto=2 WHERE id=?", [(i,) for i in fuera])
         c.executemany("UPDATE avisos SET oculto=3 WHERE id=?", [(i,) for i in caros])     # los oculta BuscaTron, no tú
-    return len(malos) + len(caros)
+    return len(malos) + len(fuera) + len(caros)
 
 
 def cubren(titulo, precio=None):

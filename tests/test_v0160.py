@@ -73,7 +73,7 @@ class Estado(unittest.TestCase):
     def test_que_hay_en_marcha(self):
         self.assertEqual(servicio.ocupado(), "")
         with servicio.trabajo("revision"), servicio.trabajo("revision"), servicio.trabajo("telegram"):
-            self.assertEqual(servicio.ocupado(), "2 × una revisión de una vigilada, una búsqueda del bot de Telegram")
+            self.assertCountEqual(servicio.ocupado().split(", "), ["2 × una revisión de una vigilada", "una búsqueda del bot de Telegram"])
         self.assertEqual(servicio.ocupado(), "")
 
 

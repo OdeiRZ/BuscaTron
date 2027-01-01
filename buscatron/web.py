@@ -110,6 +110,8 @@ def busca(c):
 
 
 def _busca(c):
+    if not motor.extract.normaliza(str(c.get("q") or "")).strip():     # solo símbolos: cualquier producto «encajaría»
+        raise ValueError("Escribe qué quieres buscar")
     res, inf = motor.buscar(c.get("q", "").strip(), c.get("incluir", ""), c.get("excluir", ""),
                             bool(c.get("sin_agotados", True)), c.get("tiendas"),
                             _num(c.get("pmin", "")), _num(c.get("pmax", "")),
@@ -287,8 +289,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         for k, v in (cabeceras or {}).items():
             self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(cuerpo)
+        try:
+            self.end_headers()
+            self.wfile.write(cuerpo)
+        except ConnectionError:           # el móvil cortó la conexión a medias (pantalla bloqueada, otra app…): no es un fallo
+            self.close_connection = True
 
     def _json(self, obj, codigo=200, cabeceras=None):
         self._enviar(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", codigo, cabeceras)
@@ -305,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
             return "ok"
         for parte in self.headers.get("Cookie", "").split(";"):
             k, _, v = parte.strip().partition("=")
-            if k == "bt_sesion" and hmac.compare_digest(v, token_sesion(pin)):
+            if k == "bt_sesion" and hmac.compare_digest(v.encode(), token_sesion(pin).encode()):
                 return "ok"
         return "pin"
 
@@ -341,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e) or "datos no válidos"}, 400)
             except Exception as e:              # noqa: BLE001
                 return self._fallo(e)
+        if url.path.startswith("/api/"):
+            return self._json({"error": "no existe"}, 404)
         self._enviar(_pagina().encode(), "text/html; charset=utf-8")
 
     def _host_ajeno(self):
@@ -414,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
         if n >= MAX_FALLOS:
             return self._json({"error": "Demasiados intentos. Espera unos minutos."}, 429)
         pin = ajustes.carga()["pin"]
-        if pin and hmac.compare_digest(str(c.get("pin", "")), pin):
+        if pin and hmac.compare_digest(str(c.get("pin", "")).encode(), pin.encode()):
             _fallos.pop(ip, None)
             return self._json({"ok": True}, 200, {
                 "Set-Cookie": f"bt_sesion={token_sesion(pin)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax"})
@@ -497,6 +504,8 @@ class Handler(BaseHTTPRequestHandler):
             accion = c.get("accion", "guardar")
             if accion == "borrar":
                 seguimiento.borra(int(c["id"]))
+            elif accion == "pausar":
+                seguimiento.pausa(int(c["id"]), c.get("activo"))
             elif accion == "revisar":
                 threading.Thread(target=seguimiento.revisa, args=(int(c["id"]),), daemon=True).start()
             else:
@@ -583,7 +592,8 @@ class Handler(BaseHTTPRequestHandler):
                 t["nombre"] = c["nombre"].strip()
             if plantilla:
                 t["plantilla"] = plantilla
-                t["manual"] = bool(c.get("manual")) or bool(t.get("bloqueo"))
+            if c.get("manual"):                  # «No consultarla»; sin marcar, la que ya tenías se queda como estaba
+                t["manual"] = True
             if c.get("tipo") == "segunda_mano":
                 t["tipo"] = "segunda_mano"
         if c.get("editar"):  # nombre, dirección y modo «solo enlace» de una tienda existente
@@ -618,6 +628,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("te ha bloqueado: se queda en la lista para que BuscaTron siga sin pedirle nada (tampoco desde "
                                  "la búsqueda abierta). Si ya te ha desbloqueado, reactívala con su chip")
             lista = [t for t in lista if t["host"] != c["borrar"]]
+        if c.get("chip"):       # un solo chip, sobre la lista de ahora: una página abierta de antes no apaga las añadidas después
+            otras = [t["host"] for t in lista if t.get("activa", True) and t["host"] != c["chip"]]
+            c = {**c, "activas": otras + [c["chip"]] * bool(c.get("activa")), "reactivar": c["chip"] if c.get("activa") else ""}
         if "activas" in c:
             for t in lista:
                 t["activa"] = t["host"] in c["activas"]

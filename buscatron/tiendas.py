@@ -150,6 +150,8 @@ def escribe_json(ruta, datos):
     tmp = f"{ruta}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())             # en el disco antes de cambiarlo: un apagón no lo deja vacío
     for intento in range(20):
         try:
             os.replace(tmp, ruta)
@@ -169,15 +171,15 @@ def guarda(tiendas):
 
 
 def aplica_descubiertas(cambios):
-    """Guarda lo que una búsqueda ha aprendido de cada tienda ({host: (plantilla, js)}) sobre la lista ACTUAL, no sobre
-    la que había al empezar: así no se pierde lo que cambiaste mientras buscaba."""
+    """Guarda lo que una búsqueda ha aprendido de cada tienda ({host: (plantilla, js, la plantilla que tenía al empezar)})
+    sobre la lista ACTUAL, no sobre la que había al empezar: así no se pierde lo que cambiaste mientras buscaba."""
     if not cambios:
         return
     with cerrojo:
         lista = carga()
         for t in lista:
-            if t["host"] in cambios:
-                t["plantilla"], js = cambios[t["host"]]
+            if t["host"] in cambios and t.get("plantilla") == cambios[t["host"]][2]:     # si le cambiaste la dirección mientras, vale la tuya
+                t["plantilla"], js, _ = cambios[t["host"]]
                 if js:
                     t["js"] = True
                 else:

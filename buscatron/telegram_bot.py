@@ -86,13 +86,18 @@ def revisar():
         return responde("Ya estoy revisando tus vigiladas; espera a que termine.")
     try:
         responde(f"Revisando {len(activas)} búsqueda(s) vigilada(s), de una en una. Los avisos te llegarán como siempre.")
-        saltadas = []
+        saltadas, falladas = [], []
         for s in activas:
             if servicio.saliendo():
                 return responde("BuscaTron se está reiniciando: he parado la revisión. Vuelve a escribirme en un minuto.")
-            if seguimiento.revisa(s["id"], automatica=True).get("ocupado"):     # automática: respeta los captchas recientes
-                saltadas.append(s["nombre"])
-        responde("Revisión terminada." + (f" No he repetido {', '.join(saltadas)}: ya se estaba revisando." if saltadas else ""))
+            try:
+                if seguimiento.revisa(s["id"], automatica=True).get("ocupado"):     # automática: respeta los captchas recientes
+                    saltadas.append(s["nombre"])
+            except Exception as e:      # noqa: BLE001  (una que falla no deja sin revisar las demás)
+                print("Telegram:", s["nombre"], repr(e), flush=True)
+                falladas.append(s["nombre"])
+        responde("Revisión terminada." + (f" No he repetido {', '.join(saltadas)}: ya se estaba revisando." if saltadas else "")
+                 + (f" No he podido revisar {', '.join(falladas)}." if falladas else ""))
     finally:
         _revisando.release()
 
@@ -111,7 +116,7 @@ def atiende(texto):
     if orden == "/revisar":
         return revisar()
     if orden == "/buscar":
-        return buscar(resto.strip()) if resto.strip() else responde("Dime qué buscar, por ejemplo: /buscar civil war")
+        return buscar(resto.strip()) if any(ch.isalnum() for ch in resto) else responde("Dime qué buscar, por ejemplo: /buscar civil war")
     if t.startswith("/"):
         return responde("No conozco esa orden.\n\n" + AYUDA)
     # Solo con /buscar: un «gracias» u «ok» consultaba tus tiendas una a una
