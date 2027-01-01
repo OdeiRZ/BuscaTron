@@ -3,6 +3,23 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.76] - 2027-01-01
+
+Cuarta revisión completa: qué productos de cada página se quedan sin leer, las páginas siguientes, el idioma y el tipo de cada título guardado, las tiendas sin plataforma estándar y los gastos de envío.
+
+### Corregido: productos que no salían
+- **Dado Crítico, Mazvigo, Ludus Belli, Comic Stores y Athenea's Hobby**: solo se leía la primera página (en Dado Crítico, 32 productos de 114). Ahora se siguen las que paginan solo con números y las que cargan más al bajar, y solo cuando la tienda dice que quedan productos.
+- **Ludosaurus** enseña los 16 productos de la página: faltaban los de nombre recortado sin texto en la foto.
+- **Mazvigo** ponía un producto inventado de 300 €: el logo de la tienda con el tope del filtro de precios.
+
+### Corregido: idioma y tipo
+- Las ediciones de fuera que lo dicen con siglas o en su idioma («Das Kartenspiel - The Hood - DE», «Boîte de base VF», «Il gioco di carte») pasaban por castellanas. Y «(SPA)» o «(ES)» ya cuentan como castellano seguro.
+- «Hombre Hormiga» y «Ant-Man», «Bruja Escarlata» y «Scarlet Witch», «Capitán América» y «Captain America»… se agrupan como el mismo producto, y así se ve el más barato.
+- Las películas en DVD o Blu-ray, los peluches y los llaveros no salen como juegos. Los lanzadados, marcapáginas, bolsas de fichas y pegatinas son accesorios.
+
+### Corregido: envíos
+- Se lee el envío gratis de FDGAMES, La Cueva Roja y Alcalá Cómics.
+
 ## [0.25.75] - 2027-01-01
 
 Tercera revisión completa: un listado real de casi todas las tiendas activas, contrastando cada precio y cada «agotado» con lo que pone su página.
@@ -14,9 +31,9 @@ Tercera revisión completa: un listado real de casi todas las tiendas activas, c
 - **MGI** (60 de 98 productos), **Kame Kame** y **Shuriken** daban por disponibles productos agotados: el aviso va detrás del botón «Vista rápida» o dentro del enlace de la foto.
 
 ### Corregido: productos
-- **Ludosaurus** solo enseñaba 2 de los 8 productos de una búsqueda: los demás llevan el nombre recortado.
+- **Ludosaurus** solo enseñaba 2 productos de una búsqueda y ahora 8: los demás llevan el nombre recortado (los 16 que hay, desde la 0.25.76).
 - Los títulos ya no arrastran avisos de la tienda: «¡Oferta!», «Oferta Online», «-12 %», «Agotado», «0 de 5», «Comprar … Barato». También en lo que pegas a mano.
-- «Drax», «Drax – Pack de Héroe» y «Drax Hero Pack» se agrupan como el mismo producto (de 1.114 productos distintos guardados quedan 1.015). Las fundas, los tapetes y los lotes siguen aparte.
+- «Drax», «Drax – Pack de Héroe» y «Drax Hero Pack» se agrupan como el mismo producto (de 1.114 productos distintos guardados quedan 1.013). Las fundas, los tapetes y los lotes siguen aparte.
 
 ## [0.25.74] - 2027-01-01
 

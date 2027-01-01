@@ -78,6 +78,10 @@ def normaliza_simple(t):
 
 
 PAGINA = re.compile(r"(?:[?&/](?:page|p|pagina|pag|pg|pageno|pagenumber|start|offset|from|desde)[=/-]?\d+)|/page/\d+|/pagina-?\d+", re.I)
+CLAVE_PAGINA = re.compile(r"p|pg|pag\w*", re.I)                 # page, pagina, pagSel…
+# Listados que cargan más al bajar, sin enlace a la página siguiente: lo que dicen de cuántos hay. Dado Crítico («Has visto 32 de 114
+# productos»), Ludus Belli (data-last-page="6") y Mazvigo ("hasNextPage":true). Las tres aceptan «page=2».
+QUEDAN = re.compile(r"has visto (\d+) de (\d+)|data-last-page=\"(\d+)\"|hasNextPage\\?\":(true)\b", re.I)
 SIGUIENTE_TEXTO = {"siguiente", "next", ">", "»", "›", "pagina siguiente", "siguiente »", "siguiente >", "next »", "next >", "→"}
 SIGUIENTE_NORM = {n for n in (normaliza_simple(t) for t in SIGUIENTE_TEXTO) if n}
 
@@ -220,6 +224,7 @@ class _Parser(HTMLParser):
         self.fotos, self.nombres = [], set()      # enlaces que son solo una foto, y los nombres que se leen: ver _nombre_de_la_foto
         self.siguiente = {1: None}            # rel="next": el más fiable
         self._sig_texto, self._sig_clase = [], []   # enlaces «Siguiente» por su texto / por su clase CSS
+        self._numeros = []                    # enlaces cuyo texto es solo un número («2», «02»)
         self._a = None
         self._tachado = 0
         self._suelto = None     # número sin € del trozo de texto anterior
@@ -251,7 +256,18 @@ class _Parser(HTMLParser):
         for h in [h for h, _ in self._sig_texto] + self._sig_clase:      # con dirección de paginación
             if PAGINA.search(h):
                 return h
-        return next((h for h, palabra in self._sig_texto if palabra), None)   # último recurso: la palabra «Siguiente», no un símbolo
+        return next((h for h, palabra in self._sig_texto if palabra), None) or self._por_numero()   # la palabra «Siguiente», no un símbolo
+
+    def _por_numero(self):
+        """Paginación solo con números (Athenea's Hobby, Comic Stores): el enlace que lleva a esta misma página con el número siguiente."""
+        b = urlsplit(self.base)
+        aqui = dict(parse_qsl(b.query))
+        for n, h in self._numeros:
+            u = urlsplit(h)
+            for k, v in parse_qsl(u.query) if (u.netloc, u.path) == (b.netloc, b.path) else ():
+                if CLAVE_PAGINA.fullmatch(k) and v == str(n) and str(aqui.get(k, 1)) == str(n - 1):
+                    return h
+        return None
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -309,6 +325,8 @@ class _Parser(HTMLParser):
             corto = txt.rstrip(".… ").lower()
             if txt.endswith(("...", "…")) and len(titulo) > len(corto) and titulo.lower().startswith(corto):
                 txt = titulo   # la web recorta el texto del enlace, pero el title está completo
+            elif txt.endswith(("...", "…")) and normaliza(titulo_desde_url(a["href"])).strip().startswith(normaliza(corto).strip() or "?"):
+                txt = titulo_desde_url(a["href"])        # Ludosaurus: «Silk Pack de Héroe Marvel...» → /3254-silk-pack-de-heroe-marvel-champions.html
             txt = " ".join(txt.split())
             if a["rel_next"]:
                 self._candidato_siguiente(1, a["raw"])
@@ -316,6 +334,8 @@ class _Parser(HTMLParser):
                 self._candidato_siguiente(2, a["raw"], palabra=bool(normaliza(txt).strip()))
             elif a["clase_next"]:
                 self._candidato_siguiente(3, a["raw"])
+            elif txt.isdecimal():
+                self._numeros.append((int(txt), a["href"]))
             if not ARCHIVO.search(urlsplit(a["href"]).path):   # el enlace a la foto (galerías de WooCommerce) no es el producto
                 if not a["alt"]:
                     self.nombres.add((limpia_url(a["href"]), txt))
@@ -373,6 +393,12 @@ def es_otra_busqueda(url, base):
     u, b = urlparse(url), urlparse(base)
     claves_b = {k for k, _ in parse_qsl(b.query)}
     return bool(claves_b) and u.netloc == b.netloc and u.path == b.path and claves_b <= {k for k, _ in parse_qsl(u.query)}
+
+
+def _es_portada(url):
+    """El logo de la tienda: el texto de detrás y el tope del filtro de precios salían como un producto (Mazvigo: «marvel champions», 300 €)."""
+    u = urlparse(url)
+    return u.path in ("", "/") and not u.query and not u.fragment        # la ferretería y Dynos llevan el producto en el «#…»
 
 
 def _forma(url):
@@ -518,7 +544,7 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
     ev = p.eventos
     _nombra_vacios(ev, palabras)
     encajan = [i for i, e in enumerate(ev) if e[0] == "a" and len(e[2]) >= 4 and all(encaja(normaliza(e[2]), w) for w in palabras)
-               and not SUGERENCIA.match(e[2]) and not es_otra_busqueda(e[1], base)]
+               and not SUGERENCIA.match(e[2]) and not es_otra_busqueda(e[1], base) and not _es_portada(e[1])]
     # La tarjeta también acaba donde empieza la de otro producto que NO encaja (su enlace tiene la misma forma de ficha):
     # si no, su «En reposición» se le atribuía al anterior (Dungeon Marvels: Mage Knight salía agotado por el de Krang).
     formas = {_forma(ev[i][1]) for i in encajan}
@@ -581,7 +607,20 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
                     estado = m.group(1).lower()
                     break
         out.append({"titulo": titulo, "url": url, "precio": precio, "agotado": agotado, "preventa": preventa, "estado": estado})
-    return out, p.elegir_siguiente()
+    return out, p.elegir_siguiente() or _siguiente_sin_enlace(html, base)
+
+
+def _siguiente_sin_enlace(html, base):
+    m = QUEDAN.search(html)
+    if not m:
+        return None
+    u = urlparse(base)
+    q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k != "page"]
+    n = int(next((v for k, v in parse_qsl(u.query) if k == "page" and v.isdigit()), 1))
+    visto, total, ultima, hay = m.groups()
+    if hay or (ultima and int(ultima) > n) or (visto and int(visto) < int(total)):
+        return urlunparse((u.scheme, u.netloc, u.path, u.params, urlencode(q + [("page", n + 1)]), ""))
+    return None
 
 
 def extrae(html, base, consulta, ventana=40, con_estado=False):
@@ -723,8 +762,8 @@ def codigo_idioma(valor):
 
 # ---- gastos de envío --------------------------------------------------------------------------------
 
-_GRATIS = re.compile(r"(?:env[ií]os?|portes|gastos de env[ií]o)(?:\s+[\w\-]+){0,3}?\s+(?:gratis|gratuitos?)[^.\d€]{0,45}?"
-                     r"(?:a partir de|desde|superior(?:es)? a|m[aá]s de|por compras? de|en pedidos? (?:de|superiores a))\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur)", re.I)
+_GRATIS = re.compile(r"(?:env[ií]os?|portes|gastos de env[ií]o):?(?:\s+[\w\-]+){0,3}?\s+(?:gratis|gratu[ií]t[oa]s?)[^.\d€]{0,45}?"
+                     r"(?:a partir de|desde|superior(?:es)? a|m[aá]s de|por compras? de|en pedidos? (?:de|superiores a)):?\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur)", re.I)
 _GRATIS2 = re.compile(r"(?:a partir de|desde|superior(?:es)? a|m[aá]s de)\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur)[^.\d€]{0,25}?(?:env[ií]o|portes)\s+gratis", re.I)
 _COSTE = re.compile(r"(?:gastos de env[ií]o|env[ií]o est[aá]ndar|portes)[^.\d€]{0,30}?(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur)", re.I)
 

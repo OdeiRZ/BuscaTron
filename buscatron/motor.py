@@ -225,12 +225,14 @@ JUEGO = re.compile(r"\b(juegos?|games?|cartas|expansion|tablero|boardgame|lcg|co
 # juego no tiene que decir «juego» para valer, así que lo que no se reconoce se queda.
 NO_JUEGO = re.compile(r"\b(zapatillas?|deportivas|camisetas?|sudaderas?|calcetines|gorras?|pantalon(?:es)?|chaquetas?|talla\s+\d+|rociador|protector(?:es)? de pantalla|correas?|pulseras?|coche de juguete|"
                       r"pulverizador|manguera|taladro|cortacesped|desbrozadora|guantes|"
-                      r"figuras?\s+(?:de\s+)?\d+\s*cm|marvel\s+legends|funko)\b")      # figuras de colección («Marvel Legends figura 15cm … Civil Warrior»)
+                      r"figuras?\s+(?:de\s+)?\d+\s*cm|marvel\s+legends|funko|blu ?ray|vhs)\b"
+                      r"|^\s*(?:peluche|llavero)s?\b|^(?!.*\b(?:juegos?|games?)\b).*\bdvds?\b")      # figuras de colección («Marvel Legends figura 15cm … Civil Warrior»)
 USADO = re.compile(r"\b(?:segunda|2a) mano\b")      # una tienda normal que también vende usados («Marvel Heroes (Segunda Mano)»)
 TIPOS = ("juego", "expansion", "complemento", "accesorio", "lote")
 # Varios productos juntos («Pack 3 expansiones», «Lote Marvel Champions + Civil War», «Bundle»): no es el juego suelto
 LOTE = re.compile(r"\b(lote|bundle|megapack)\b|\b(?:[2-9]|1\d)\s+expansiones\b|\bpack\s+(?:de\s+)?(?:[2-9]|1\d)\s+(?:juegos|cajas|productos)\b|\bpack\s+(?:de\s+)?expansiones\b")
-ACCESORIO = re.compile(r"\b(fundas?|sleeves?|tapetes?|playmat|game ?mat|mat|neopreno|organizador|inserto|insert|deck ?box|portacartas|protectores|dividers?|separadores|divisores)\b")
+ACCESORIO = re.compile(r"\b(fundas?|sleeves?|tapetes?|playmat|game ?mat|mat|neopreno|organizador|inserto|insert|deck ?box|portacartas|protectores|dividers?|separadores|divisores|lanzadados|torre de dados|marcapaginas|"
+                       r"bolsas? de fichas|pegatinas reutilizables)\b")
 COMPLEMENTO = re.compile(r"\b(add ?on|addon|character|promos?|mini ?expansion)\b")
 # Los packs de héroe, villano, escenario o campaña son expansiones oficiales (Marvel Champions…), digan o no «expansión».
 EXPANSION = re.compile(r"\b(expansion|expansiones|ampliacion|(?:pack|paquete)s? (?:de )?(?:heroe|villano|escenario|escenico|campana|personajes?)|(?:hero|villain|scenario|campaign) pack)\b")
@@ -455,8 +457,11 @@ _sin_chrome = {}
 SIN_CHROME_DIAS = 3
 
 
-OTROS_IDIOMAS = re.compile(r"\b(ingles|inglesa|english|frances|francesa|francais|aleman|alemana|deutsch|italiano|italiana|portugues|portuguesa|polaco|polaca|neerlandes|ruso|rusa|players|playing time|minutes)\b|\bages \d+")
+OTROS_IDIOMAS = re.compile(r"\b(ingles|inglesa|english|frances|francesa|francais|aleman|alemana|deutsch|italiano|italiana|portugues|portuguesa|polaco|polaca|neerlandes|ruso|rusa|players|playing time|minutes|"
+                           r"kartenspiel|brettspiel|erweiterung|jeu|boite|paquet heros|vf|gioco|espansione|jogo)\b|\bages \d+")
 ES = re.compile(r"\b(castellano|espanol|espanola)\b")
+# El idioma en siglas al final: «… - The Hood - DE», «… (SPA)», «… shield(EN)», «Captain America FR»
+SIGLAS = re.compile(r"(?:[(\[]\s*(DE|FR|IT|PT|NL|PL|EN|ENG|ES|ESP|SPA)\s*[)\]]|[-–|]\s*(DE|FR|IT|PT|EN|ENG|ES|ESP)|\s(FR))\s*$")
 
 
 EN_EXPLICITO = re.compile(r"\b(ingles|inglesa|english|players|playing time|minutes)\b|\bages \d+")
@@ -472,8 +477,12 @@ def idioma_de(titulo):
     código: 'es' | 'en' | 'otro' | '?' (no se sabe). seguro: el título lo dice expresamente (Castellano, Inglés, Français…);
     si no, es una deducción por las palabras (artículos y términos españoles frente a ingleses)."""
     n = extract.normaliza(titulo)
-    if ES.search(n):
+    siglas = SIGLAS.search(titulo.strip()) if titulo != titulo.upper() else None       # todo en mayúsculas, «- DE» no dice nada
+    siglas = next((x for x in siglas.groups() if x), "") if siglas else ""
+    if ES.search(n) or siglas in ("ES", "ESP", "SPA"):
         return "es", True
+    if siglas:
+        return ("en" if siglas.startswith("EN") else "otro"), True
     if OTROS_IDIOMAS.search(n):
         return ("en" if EN_EXPLICITO.search(n) else "otro"), True
     palabras = set(n.split())
@@ -717,7 +726,9 @@ RUIDO |= {"gigamesh", "devir", "ludonova", "tranjis", "maldito", "zacatrus",
           "ugi", "toys", "gameria", "miravia", "online", "spa", "envio", "gratis", "stock", "disponible"}
 # Mismo producto con su nombre en inglés o en castellano según la tienda: se cuenta como la misma palabra
 SINONIMOS = {"avispa": "wasp", "tormenta": "storm", "mercurio": "quicksilver", "tapete": "mat", "playmat": "mat",
-             "funda": "sleeve", "protector": "sleeve", "protectore": "sleeve"}
+             "funda": "sleeve", "protector": "sleeve", "protectore": "sleeve", "halcon": "falcon", "lobezno": "wolverine", "jubilo": "jubilee"}
+FRASES_SINONIMAS = (("hombre hormiga", "ant man"), ("bruja escarlata", "scarlet witch"), ("doctor extrano", "doctor strange"), ("miss marvel", "ms marvel"),
+                    ("capitan america", "captain america"), ("viuda negra", "black widow"), ("soldado de invierno", "winter soldier"), ("duende verde", "green goblin"))
 
 
 # Coletillas de ficha que algunas tiendas añaden al título (Dynos: «Juego De Mesa … 60 Cartas Pegi 14»): con ellas, la misma
@@ -743,6 +754,8 @@ def clave_producto(titulo):
     """Identificador de un producto independiente de la tienda: sus palabras significativas, sin orden ni ruido.
     «Asmodee Marvel Champions: La Era de Apocalipsis» y «La Era de Apocalípsis - Marvel Champions» dan la misma clave."""
     n = COLETILLAS.sub(" ", extract.normaliza(extract.sin_adornos(titulo)))
+    for a, b in FRASES_SINONIMAS:
+        n = re.sub(rf"\b{a}\b", b, n)
     palabras = _significativas(CLASE_PACK.sub(" ", n))
     if len(palabras) < 3:               # «Marvel Champions Hero Pack», sin decir cuál: no es el juego base
         palabras = _significativas(n)
@@ -980,7 +993,7 @@ def objetivo_para(x, objs):
     return objs[k]["precio"] if k else None
 
 
-VERSION_CLAVES = 9      # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
+VERSION_CLAVES = 10     # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
 
 
 def rellena_claves():
