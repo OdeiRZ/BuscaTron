@@ -79,7 +79,7 @@ def parsea(texto, consulta, base=""):
                 cerrado = True
         if not precios:
             continue
-        titulo = _sin_precios(lineas[i])
+        titulo = extract.sin_adornos(_sin_precios(lineas[i]))
         clave = (extract.normaliza(titulo), min(precios))
         if clave in vistos:
             continue

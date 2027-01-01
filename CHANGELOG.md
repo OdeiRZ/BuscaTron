@@ -3,6 +3,21 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.75] - 2027-01-01
+
+Tercera revisión completa: un listado real de casi todas las tiendas activas, contrastando cada precio y cada «agotado» con lo que pone su página.
+
+### Corregido: precios
+- **Se leía el precio tachado en vez del rebajado** en las tiendas que usan WooCommerce con textos para lectores de pantalla («El precio original era: 16,99 €»): EGD Games, Espacio de Juegos, Numenora, Oz Juegos, Tu Juego de Mesa, Rampi Games, Gigamesh, Mono de Juegos, Homelands y Alcalá Cómics. Los precios ya guardados de esas tiendas son los de antes de la rebaja: su gráfica mostrará una bajada que es de la lectura, no de la tienda.
+
+### Corregido: existencias
+- **MGI** (60 de 98 productos), **Kame Kame** y **Shuriken** daban por disponibles productos agotados: el aviso va detrás del botón «Vista rápida» o dentro del enlace de la foto.
+
+### Corregido: productos
+- **Ludosaurus** solo enseñaba 2 de los 8 productos de una búsqueda: los demás llevan el nombre recortado.
+- Los títulos ya no arrastran avisos de la tienda: «¡Oferta!», «Oferta Online», «-12 %», «Agotado», «0 de 5», «Comprar … Barato». También en lo que pegas a mano.
+- «Drax», «Drax – Pack de Héroe» y «Drax Hero Pack» se agrupan como el mismo producto (de 1.114 productos distintos guardados quedan 1.015). Las fundas, los tapetes y los lotes siguen aparte.
+
 ## [0.25.74] - 2027-01-01
 
 Segunda revisión completa: todos los módulos, toda la página y una página real de las tiendas que no daban resultados.

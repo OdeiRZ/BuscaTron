@@ -138,10 +138,27 @@ def titulo_desde_url(url):
 DELANTE = re.compile(r"^(?:\s*(?:añadir (?:el producto )?a (?:la lista de )?(?:favoritos|deseos)|imagen del producto(?: de)?)\s*)+", re.I)
 
 
+# Avisos de la tienda pegados al nombre: «Oferta Online X», «-10% X», «X -12 % Agotado», «¡Oferta! X 0 de 5» (sus estrellas). UGI pone antes el de
+# la foto: «ugi games toys … juego cartas ES NUEVO X»
+ADORNO_ANTES = re.compile(r"^\s*(?:¡oferta!|oferta online\b|.*\bes nuevo\b|\(?-\s?\d{1,2}\s?%\)?|\d[.,]\d\s?\(\d+\))\s*", re.I)
+ADORNO_DETRAS = re.compile(r"\s*(?:\(?-\s?\d{1,2}\s?%\)?|¡oferta!|\b(?:0|\d[.,]\d\d) de 5|\b(?:producto |casi )?(?:agotado|sin stock|fuera de stock)|\breserva\. env[ií]o en \d+ a \d+ d[ií]as)\s*$", re.I)
+AGOTADO_TITULO = re.compile(r"^\s*(?:producto agotado|agotado|sin stock|fuera de stock)\b|(?<!casi )\b(?:agotado|sin stock|fuera de stock)\s*$", re.I)
+
+COMPRAR = re.compile(r"^\s*comprar\s+(.{4,}?)(?:\s+barato|\s+al mejor precio\b.*)?\s*$", re.I)      # para los buscadores: «Comprar X Barato»
+
+
+def sin_adornos(t):
+    """El nombre sin esos avisos. Si no queda nada más, tal cual."""
+    antes, x = None, COMPRAR.sub(r"\1", t)
+    while x != antes:
+        antes, x = x, ADORNO_DETRAS.sub("", ADORNO_ANTES.sub("", x))
+    return x.strip() or t
+
+
 def limpia_titulo(t):
     """Zacatrus mete en el enlace el nombre dos veces y sus precios: «Hulk Hulk 16,95 € Club -10% 15,26 € ?» → «Hulk».
     Solo si el nombre se repite y detrás no hay nada o empieza un precio: cualquier otro título queda igual."""
-    t = DELANTE.sub("", t).strip() or t
+    t = sin_adornos(DELANTE.sub("", t).strip() or t)
     m = re.match(r"^(.{4,}?)\s+\1(?:\s+(?=\d)|\s*$)", t)
     if m and (not t[m.end():].strip() or PRECIO.match(t[m.end():].strip())):
         return m.group(1)
@@ -189,6 +206,10 @@ def a_numero(s):
 
 # Enlaces a archivos (fotos de la galería, PDF): llevan el nombre del producto en su «alt», pero no son su ficha.
 ARCHIVO = re.compile(r"\.(?:jpe?g|png|webp|gif|avif|svg|bmp|pdf)$|/wp-content/uploads/", re.I)
+
+# WooCommerce repite el precio tachado en un texto para lectores de pantalla, fuera del tachado: «El precio original era: 16,95 €.»
+ERA = re.compile(r"(?:precio original era|original price was|preu original era|prezo orixinal era)\s*:?\s*(?:€\s*)?\d(?:[\d.,]*\d)?(?:\s*€)?", re.I)
+
 
 class _Parser(HTMLParser):
     def __init__(self, base):
@@ -319,7 +340,8 @@ class _Parser(HTMLParser):
         suelto, self._suelto = self._suelto, None
         entero, self._entero = self._entero, None
         if not self._tachado:
-            num, c = d, CENTIMOS.match(d)
+            num = ERA.sub(" ", d)
+            c = CENTIMOS.match(d)
             if entero and c and (self._es_cent or entero[1] or c.group(1)):        # «29» + «99 €»: 29,99 €, no 99 €
                 num = f"{entero[0]},{c.group(2)}{d[c.end():]}"
             moneda = re.match(r"(?:€|eur(?:os?)?\b)", num, re.I)
@@ -467,6 +489,20 @@ def _de_shopify(texto, base, palabras):
     return out
 
 
+def _tras_su_foto(ev, i, url, formas, iguales, ventana):
+    """Los textos del enlace anterior a esta misma ficha y los que hay hasta el del nombre (el ev[i])."""
+    for j in range(i - 1, max(-1, i - 1 - ventana), -1):
+        f = ev[j]
+        if f[0] == "fin":
+            break
+        if f[0] == "a":
+            if limpia_url(f[1]) == url:
+                return list(f[4]) + [x[1] for x in ev[j + 1:ev[i][5]] if x[0] == "x"]
+            if _forma(f[1]) in formas and urlparse(limpia_url(f[1])).path not in iguales:      # otro producto
+                break
+    return []
+
+
 def analiza(html, base, consulta, ventana=40, con_estado=False):
     """Devuelve (productos, url_de_la_página_siguiente|None).
     Producto: {titulo, url, precio, agotado, preventa, estado}."""
@@ -488,13 +524,14 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
     formas = {_forma(ev[i][1]) for i in encajan}
     direcciones = [limpia_url(ev[i][1]) for i in encajan]
     ultimo = {u: k for k, u in enumerate(direcciones)}         # el último enlace de cada producto
+    esta = urlparse(base).path                                 # «Vista rápida» (href="#") lleva a esta misma página: no es otro producto
     out, vistos, previos, regulares = [], set(), {}, {}
     for k, i in enumerate(encajan):
         e = ev[i]
         limite = ev[encajan[k + 1]][5] if k + 1 < len(encajan) else len(ev)   # el siguiente producto empieza ahí
         propia = urlparse(limpia_url(e[1])).path
         otro = next((j for j in range(i + 1, min(limite, i + 1 + ventana)) if ev[j][0] == "a" and _forma(ev[j][1]) in formas
-                     and urlparse(limpia_url(ev[j][1])).path != propia), None)
+                     and urlparse(limpia_url(ev[j][1])).path not in (propia, esta)), None)
         if otro is not None:
             limite = ev[otro][5]
         limite = next((j for j in range(i + 1, min(limite, i + 1 + ventana)) if ev[j][0] == "fin"), limite)     # el pie («Preventas») no es suyo
@@ -519,18 +556,21 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
             previos.setdefault(url, []).extend(textos)
         if precio is None or url in vistos or not url.startswith(("http://", "https://")):   # nunca «javascript:» y similares
             continue
+        if url not in previos:           # su foto no lleva lo que buscas (nombre recortado o vacío): lo que va hasta el nombre también es suyo
+            previos[url] = _tras_su_foto(ev, i, url, formas, (propia, esta), ventana)
         textos = previos.pop(url, []) + textos
         vistos.add(url)
         if titulo.endswith(("...", "…")) and len(titulo_desde_url(e[1])) > len(titulo):
             titulo = titulo_desde_url(e[1])
         titulo = titulo_de_tarjeta(titulo, palabras)
         detalle = re.search(r"Estado:\s*([^,]+)", titulo)         # Vinted: «Título, Marca: X, Estado: Muy bueno, 1.00 €»
+        en_el_titulo = bool(AGOTADO_TITULO.search(titulo))
         titulo = limpia_titulo(re.split(r",\s*(?:Marca|Estado|Tama[ñn]o):", titulo)[0].strip())
         marca = re.match(r"\s*(producto agotado|agotado|sin stock|fuera de stock)\s*[:\-–]?\s*", titulo, re.I)
         if marca:                                    # Turol Games: «Producto agotado Marvel Champions…» dentro del título
             titulo = titulo[marca.end():]
         preventa = bool(PREVENTA.search(titulo) or any(PREVENTA.search(t) for t in textos))
-        agotado = bool(marca) or any(AGOTADO.search(t) for t in textos) or (not preventa and any(RESERVA.fullmatch(t.strip()) for t in textos))
+        agotado = en_el_titulo or bool(marca) or any(AGOTADO.search(t) for t in textos) or (not preventa and any(RESERVA.fullmatch(t.strip()) for t in textos))
         estado = ""
         if con_estado and detalle:
             estado = detalle.group(1).strip().lower()

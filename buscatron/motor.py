@@ -714,7 +714,7 @@ RUIDO |= DESCRIPCION
 # Tiendas y editoriales que se cuelan en el título («Eternal Decks - Gigamesh», «… Salt and Pepper Games», «ugi games
 # toys …», «Oferta Online …») y abreviaturas de idioma («SPA»).
 RUIDO |= {"gigamesh", "devir", "ludonova", "tranjis", "maldito", "zacatrus",
-          "ugi", "toys", "online", "spa", "envio", "gratis", "stock", "disponible"}
+          "ugi", "toys", "gameria", "miravia", "online", "spa", "envio", "gratis", "stock", "disponible"}
 # Mismo producto con su nombre en inglés o en castellano según la tienda: se cuenta como la misma palabra
 SINONIMOS = {"avispa": "wasp", "tormenta": "storm", "mercurio": "quicksilver", "tapete": "mat", "playmat": "mat",
              "funda": "sleeve", "protector": "sleeve", "protectore": "sleeve"}
@@ -722,18 +722,30 @@ SINONIMOS = {"avispa": "wasp", "tormenta": "storm", "mercurio": "quicksilver", "
 
 # Coletillas de ficha que algunas tiendas añaden al título (Dynos: «Juego De Mesa … 60 Cartas Pegi 14»): con ellas, la misma
 # expansión no se agrupaba con las demás tiendas y quedaba fuera de los más baratos.
-COLETILLAS = re.compile(r"\bsalt\s+(?:and\s+|y\s+)?pepper\s+games\b|\bedge\s+entertainment\b|\bjuegos?\s+de\s+mesa\b|\bpegi\s+\d+|\bedad\s+recomendada\s+\d+(\s+anos?)?|\b\d+\s+cartas\b|\b\d+\s+anos?\b")
+COLETILLAS = re.compile(r"\bsalt\s+(?:and\s+|y\s+)?pepper\s+games\b|\bedge\s+entertainment\b|\bjuegos?\s+de\s+mesa\b|\bpegi\s+\d+|\bedad\s+recomendada\s+\d+(\s+anos?)?|\b\d+\s+cartas\b|\b\d+\s+anos?\b|\b\d\d \d\d 20\d\d +preventa\b")
+
+
+# Lo que dice qué clase de expansión es, no cuál: «Drax», «Drax – Pack de Héroe» y «Drax Hero Pack» son la misma
+CLASE_PACK = re.compile(r"\b(?:pack|paquete|expansion|exp)s? (?:de )?(?:heroe|villano|escenario|campana)s?\b|\b(?:hero|villain|scenario|campaign) (?:pack|expansion)s?\b|\bexpansion pack\b")
+
+
+def _significativas(n):
+    palabras = set()
+    for w in n.split():
+        if w in RUIDO or (re.search(r"\d", w) and re.search(r"[a-z]", w) and len(w) >= 5):    # referencias como ASM631069
+            continue
+        w = w[:-1] if len(w) > 4 and w.endswith("s") else w                                      # «apocalipsis» = «apocalipsi», plurales
+        palabras.add(SINONIMOS.get(w, w))
+    return palabras
 
 
 def clave_producto(titulo):
     """Identificador de un producto independiente de la tienda: sus palabras significativas, sin orden ni ruido.
     «Asmodee Marvel Champions: La Era de Apocalipsis» y «La Era de Apocalípsis - Marvel Champions» dan la misma clave."""
-    palabras = set()
-    for w in COLETILLAS.sub(" ", extract.normaliza(titulo)).split():
-        if w in RUIDO or (re.search(r"\d", w) and re.search(r"[a-z]", w) and len(w) >= 5):    # referencias como ASM631069
-            continue
-        w = w[:-1] if len(w) > 4 and w.endswith("s") else w                                      # «apocalipsis» = «apocalipsi», plurales
-        palabras.add(SINONIMOS.get(w, w))
+    n = COLETILLAS.sub(" ", extract.normaliza(extract.sin_adornos(titulo)))
+    palabras = _significativas(CLASE_PACK.sub(" ", n))
+    if len(palabras) < 3:               # «Marvel Champions Hero Pack», sin decir cuál: no es el juego base
+        palabras = _significativas(n)
     if LOTE.search(extract.normaliza(titulo)):
         palabras.add("[lote]")          # un lote nunca se agrupa con el juego suelto
     if not palabras:                    # un título hecho solo de palabras comunes: mejor su título entero que una clave vacía
@@ -968,7 +980,7 @@ def objetivo_para(x, objs):
     return objs[k]["precio"] if k else None
 
 
-VERSION_CLAVES = 8      # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
+VERSION_CLAVES = 9      # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
 
 
 def rellena_claves():
