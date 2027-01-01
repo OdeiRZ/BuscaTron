@@ -37,6 +37,8 @@ if sys.platform == "win32":
     user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     kernel32.GetConsoleWindow.restype = wintypes.HWND
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    # Windows lo manda a todas las ventanas cuando crea la barra de tareas: al arrancar y cada vez que el Explorador se reinicia
+    BARRA_NUEVA = user32.RegisterWindowMessageW("TaskbarCreated")
 
     class WNDCLASSW(ctypes.Structure):
         _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
@@ -93,6 +95,12 @@ def _menu(hwnd):
             user32.MessageBoxW(hwnd, str(e), "BuscaTron", 0x40)      # MB_ICONINFORMATION
 
 
+def _pone():
+    """Pone el icono (si ya estaba, lo deja al día)."""
+    nid = _state["nid"]
+    _state["ok"] = bool(shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)) or shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid)))
+
+
 def _quita():
     if _state["ok"] and _state["nid"] is not None:
         shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(_state["nid"]))
@@ -112,6 +120,9 @@ def _bucle(listo):
                 except Exception as e:   # noqa: BLE001  (un fallo del menú no debe tumbar la app)
                     print("Bandeja:", e)
             return 0
+        if msg == BARRA_NUEVA and _state["nid"] is not None:      # el Explorador se reinició y perdió los iconos: se vuelve a poner
+            _pone()
+            return 0
         if msg == WM_DESTROY:
             _quita()
             return 0
@@ -126,9 +137,11 @@ def _bucle(listo):
     nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
     nid.hWnd, nid.uID, nid.uFlags, nid.uCallbackMessage, nid.hIcon = hwnd, 1, NIF_MESSAGE | NIF_ICON | NIF_TIP, WM_APP_TRAY, hicon
     nid.szTip = "BuscaTron · doble clic para abrir, clic para el menú"
-    _state.update(hwnd=hwnd, nid=nid, ok=bool(hwnd and hicon and shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))))
+    if hwnd and hicon:
+        _state.update(hwnd=hwnd, nid=nid)
+        _pone()
     listo.set()
-    if not _state["ok"]:
+    if not (hwnd and hicon):
         return
     msg = wintypes.MSG()
     while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -145,9 +158,9 @@ def inicia(puerto=8790, ocultar_consola=True):
     listo = threading.Event()
     threading.Thread(target=_bucle, args=(listo,), daemon=True, name="bandeja").start()
     listo.wait(5)
-    if not _state["ok"]:
-        return False
     atexit.register(_quita)
+    if not _state["ok"]:          # al encender el PC puede no haber barra todavía: se pondrá cuando Windows la cree
+        return False
     if ocultar_consola:
         muestra_consola(False)
     return True

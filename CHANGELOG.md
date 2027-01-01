@@ -3,6 +3,11 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.73] - 2027-01-01
+
+### Corregido
+- El icono junto al reloj vuelve solo cuando el Explorador de Windows se reinicia (antes desaparecía hasta reiniciar BuscaTron), y aparece aunque BuscaTron arranque antes que la barra de tareas al encender el PC.
+
 ## [0.25.72] - 2027-01-01
 
 Revisión completa de la aplicación: tus datos, el registro, las tiendas que no daban resultados, la interfaz (390 a 1920 px, claro y oscuro) y todo el código.
