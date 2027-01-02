@@ -1,4 +1,5 @@
 """Hilo de tareas periódicas: lanza las búsquedas vigiladas cuando les toca y, una vez al día, compacta el historial."""
+import re
 import threading
 import time
 import traceback
@@ -81,7 +82,7 @@ def copia_de_seguridad():
         os.replace(destino + ".tmp", destino)      # solo si se copió entera
     finally:
         origen.close()
-    viejas = sorted(f for f in os.listdir(carpeta) if f.startswith("buscatron-") and f.endswith(".db"))[:-COPIAS]
+    viejas = sorted(f for f in os.listdir(carpeta) if re.fullmatch(r"buscatron-\d{8}\.db", f))[:-COPIAS]     # solo las diarias
     for f in viejas:
         os.remove(os.path.join(carpeta, f))
     return destino

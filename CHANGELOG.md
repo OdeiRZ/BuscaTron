@@ -3,6 +3,24 @@
 Todos los cambios relevantes de BuscaTron se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [0.25.77] - 2027-01-02
+
+Quinta revisión completa: lo que la app hizo sola durante la noche, las búsquedas que volvían vacías, los nombres, la instalación desde cero y la interfaz con datos imposibles.
+
+### Corregido: tiendas que decían no tener un juego que sí tenían
+- **Los signos sueltos de la búsqueda ya no se envían a las tiendas.** Con «Twilight Imperium: La profecía de los reyes», los dos puntos hacían que Customeeple, El Bazar de Iglesias, Goblin Trader, MarketPvP y Play Planet respondieran que no lo tenían (y, tras cuatro veces, la vigilada dejaba de preguntarles tres días). Los signos que son del nombre («Spider-Man», «S.H.I.E.L.D.») se quedan.
+- **Más que oca** no encuentra nada si la búsqueda lleva tildes: el enlace que abres tú ya va sin ellas.
+
+### Corregido: precios y nombres
+- **Generación X**: en los productos rebajados se guardaba el precio de antes (7,99 € en vez de 7,59 €). Su gráfica mostrará una bajada que es de la lectura, no de la tienda.
+- **Gameria, La Cueva Roja, Athenea's Hobby y Generación X**: los nombres recortados salían sin tildes, sacados de la dirección. Ahora se usa el completo de la foto, sin el nombre de la tienda detrás.
+- La coletilla «en Juegos de Tablero» ya no impide agrupar un producto con el de las demás tiendas.
+
+### Mejorado
+- **Chrome se cierra solo tras 15 minutos sin páginas que leer** (ocupaba unos 700 MB en segundo plano) y se vuelve a abrir cuando hace falta.
+- Las copias hechas antes de actualizar ya no cuentan entre las 7 diarias: las iban a ir echando.
+- Los nombres larguísimos sin espacios no ensanchan la página en el móvil.
+
 ## [0.25.76] - 2027-01-01
 
 Cuarta revisión completa: qué productos de cada página se quedan sin leer, las páginas siguientes, el idioma y el tipo de cada título guardado, las tiendas sin plataforma estándar y los gastos de envío.

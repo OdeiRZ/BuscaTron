@@ -118,6 +118,9 @@ def _pestana(ctx, pag=None):
         return pag, None
 
 
+OCIOSO = 15 * 60       # segundos sin páginas tras los que se cierra Chrome (se abre solo cuando vuelve a hacer falta)
+
+
 class _Hilo(threading.Thread):
     def __init__(self, visible):
         super().__init__(daemon=True, name="navegador")
@@ -142,7 +145,11 @@ class _Hilo(threading.Thread):
                 pag, sesion = _pestana(ctx, ctx.pages[0] if ctx.pages else None)
                 self.listo.set()
                 while True:
-                    url, sal, espera, empieza = self.cola.get()
+                    try:
+                        url, sal, espera, empieza = self.cola.get(timeout=OCIOSO)
+                    except queue.Empty:             # sin nada que leer desde hace rato: su memoria (~700 MB) hace falta para otras cosas
+                        self.a_proposito = True     # lo que llegue justo ahora va a un Chrome nuevo
+                        break
                     if url is None:
                         break
                     if getattr(empieza, "cancelada", False):

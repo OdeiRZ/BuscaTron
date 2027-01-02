@@ -49,6 +49,9 @@ def precio_texto(s):
     return a_numero(s.replace(".", "") if MILES.fullmatch(s) else s)
 TACHADO_PARTES = {"old", "regular", "before", "compare", "was", "strike", "strikethrough", "through", "tachado", "tachada", "antes",
                   "original", "msrp", "saving", "savings", "ahorro", "ahorras", "reduction", "rebaja"}
+# El de antes, o el único que hay si no está rebajado: «regular-price»; «importe3PVPIniSinDTO» (Generación X)
+SIN_DTO = re.compile(r"sin[\s_-]*(?:dto|descuento)", re.I)
+PRECIO_REGULAR = re.compile("regular|" + SIN_DTO.pattern, re.I)
 
 
 def une(base, href):
@@ -66,7 +69,7 @@ def es_tachado(attrs):
     además de style=line-through y el atributo data-a-strike de Amazon."""
     cls = re.sub(r"([a-z])([A-Z])", r"\1 \2", attrs.get("class", "") or "")
     return (bool({p.lower() for p in re.findall(r"[A-Za-z]+", cls)} & TACHADO_PARTES)
-            or attrs.get("data-a-strike") == "true" or "line-through" in (attrs.get("style", "") or ""))
+            or SIN_DTO.search(cls) or attrs.get("data-a-strike") == "true" or "line-through" in (attrs.get("style", "") or ""))
 OCULTO = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 VACIAS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 RESERVA = re.compile(r"reserva|en reposici[oó]n", re.I)
@@ -274,7 +277,7 @@ class _Parser(HTMLParser):
         if tag in ("script", "style", "noscript"):
             self._skip += 1
         marca = bool(tag in ("del", "s", "strike") or es_tachado(a))
-        regular = marca and tag not in ("del", "s", "strike") and not es_tachado({**a, "class": re.sub("regular", "", a.get("class") or "", flags=re.I)})
+        regular = marca and tag not in ("del", "s", "strike") and not es_tachado({**a, "class": PRECIO_REGULAR.sub("", a.get("class") or "")})
         oculto = bool("hidden" in a or OCULTO.search(a.get("style", "") or ""))
         self._es_cent = tag == "sup" or bool(CLASE_CENTIMOS.search(a.get("class") or ""))
         if tag == "footer" and not PIE_TARJETA.search(a.get("class") or "") and [t for t, *_ in self._pila] in (["html", "body"], ["body"]):
@@ -515,6 +518,28 @@ def _de_shopify(texto, base, palabras):
     return out
 
 
+def _bien_escrito(nombre, otros):
+    """El nombre sacado de la dirección («El senor de los anillos destino de la comunidad») tal como lo escribe otro enlace a la misma
+    ficha, el de la foto («El Señor de los Anillos Destino de La Comunidad | Juegos de Mesa | Gameria»), si empieza diciendo lo mismo."""
+    buscado = normaliza(nombre).split()
+    for t in otros:
+        w = t.split()
+        for n in range(1, len(w) + 1):
+            dicho = normaliza(" ".join(w[:n])).split()
+            if len(dicho) >= len(buscado):
+                if dicho == buscado:
+                    return " ".join(w[:n]).rstrip(" |:,;·–-")
+                break
+    return nombre
+
+
+def _sin_tienda(titulo, base):
+    """Sin el nombre de la tienda detrás: «… | La Cueva Roja», «… | Atheneas»."""
+    nombre, _, final = titulo.rpartition("|")
+    final = normaliza(final).replace(" ", "")
+    return nombre.strip() if len(nombre.strip()) >= 4 and len(final) >= 4 and final in re.sub("[^a-z0-9]", "", urlparse(base).netloc.lower()) else titulo
+
+
 def _tras_su_foto(ev, i, url, formas, iguales, ventana):
     """Los textos del enlace anterior a esta misma ficha y los que hay hasta el del nombre (el ev[i])."""
     for j in range(i - 1, max(-1, i - 1 - ventana), -1):
@@ -551,7 +576,7 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
     direcciones = [limpia_url(ev[i][1]) for i in encajan]
     ultimo = {u: k for k, u in enumerate(direcciones)}         # el último enlace de cada producto
     esta = urlparse(base).path                                 # «Vista rápida» (href="#") lleva a esta misma página: no es otro producto
-    out, vistos, previos, regulares = [], set(), {}, {}
+    out, vistos, previos, regulares, nombres = [], set(), {}, {}, None
     for k, i in enumerate(encajan):
         e = ev[i]
         limite = ev[encajan[k + 1]][5] if k + 1 < len(encajan) else len(ev)   # el siguiente producto empieza ahí
@@ -588,7 +613,14 @@ def analiza(html, base, consulta, ventana=40, con_estado=False):
         vistos.add(url)
         if titulo.endswith(("...", "…")) and len(titulo_desde_url(e[1])) > len(titulo):
             titulo = titulo_desde_url(e[1])
-        titulo = titulo_de_tarjeta(titulo, palabras)
+        if titulo == titulo_desde_url(e[1]):
+            if nombres is None:
+                nombres = {}
+                for f in ev:
+                    if f[0] == "a":
+                        nombres.setdefault(limpia_url(f[1]), []).append(f[2])
+            titulo = _bien_escrito(titulo, nombres[url])
+        titulo = _sin_tienda(titulo_de_tarjeta(titulo, palabras), base)
         detalle = re.search(r"Estado:\s*([^,]+)", titulo)         # Vinted: «Título, Marca: X, Estado: Muy bueno, 1.00 €»
         en_el_titulo = bool(AGOTADO_TITULO.search(titulo))
         titulo = limpia_titulo(re.split(r",\s*(?:Marca|Estado|Tama[ñn]o):", titulo)[0].strip())

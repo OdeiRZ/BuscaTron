@@ -733,7 +733,7 @@ FRASES_SINONIMAS = (("hombre hormiga", "ant man"), ("bruja escarlata", "scarlet 
 
 # Coletillas de ficha que algunas tiendas añaden al título (Dynos: «Juego De Mesa … 60 Cartas Pegi 14»): con ellas, la misma
 # expansión no se agrupaba con las demás tiendas y quedaba fuera de los más baratos.
-COLETILLAS = re.compile(r"\bsalt\s+(?:and\s+|y\s+)?pepper\s+games\b|\bedge\s+entertainment\b|\bjuegos?\s+de\s+mesa\b|\bpegi\s+\d+|\bedad\s+recomendada\s+\d+(\s+anos?)?|\b\d+\s+cartas\b|\b\d+\s+anos?\b|\b\d\d \d\d 20\d\d +preventa\b")
+COLETILLAS = re.compile(r"\bsalt\s+(?:and\s+|y\s+)?pepper\s+games\b|\bedge\s+entertainment\b|\b(?:en\s+)?juegos?\s+de\s+(?:mesa|tablero)\b|\bpegi\s+\d+|\bedad\s+recomendada\s+\d+(\s+anos?)?|\b\d+\s+cartas\b|\b\d+\s+anos?\b|\b\d\d \d\d 20\d\d +preventa\b")
 
 
 # Lo que dice qué clase de expansión es, no cuál: «Drax», «Drax – Pack de Héroe» y «Drax Hero Pack» son la misma
@@ -993,7 +993,7 @@ def objetivo_para(x, objs):
     return objs[k]["precio"] if k else None
 
 
-VERSION_CLAVES = 10     # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
+VERSION_CLAVES = 11     # súbela al cambiar clave_producto (RUIDO, DESCRIPCION, COLETILLAS): se recalcula todo lo guardado
 
 
 def rellena_claves():

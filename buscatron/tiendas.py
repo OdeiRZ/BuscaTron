@@ -1,6 +1,7 @@
 """Lista de tiendas (tiendas.json, editable desde la interfaz) y plantillas de reserva."""
 import json
 import os
+import re
 import threading
 import time
 import unicodedata
@@ -80,16 +81,30 @@ def sin_www(h):
     return h[4:] if h.startswith("www.") else h
 
 
-def url_busqueda(plantilla, consulta):
-    """Rellena {q} (con +) y {q-} (con guiones, p. ej. Milanuncios) de una plantilla."""
+# Los signos pegados a una palabra o sueltos («Imperium:», « - »), no los de dentro («Spider-Man», «S.H.I.E.L.D»)
+SIGNOS = re.compile(r"(?<!\S)[:;,()«»\"“”¡!¿?–—-]+|[:;,()«»\"“”¡!¿?–—-]+(?!\S)")
+SIN_TILDES = {"www.masqueoca.com"}      # su buscador no encuentra nada si la búsqueda lleva tildes
+
+
+def limpia_consulta(consulta):
+    """Lo que se le escribe al buscador de la tienda. Muchos buscan «Imperium:» con sus dos puntos y dicen que no tienen
+    «Twilight Imperium La profecía de los reyes»."""
+    return " ".join(SIGNOS.sub(" ", consulta).split()) or consulta
+
+
+def url_busqueda(plantilla, consulta, tal_cual=False):
+    """Rellena {q} (con +) y {q-} (con guiones, p. ej. Milanuncios) de una plantilla. tal_cual: sin retocar el texto (las
+    direcciones de lo pegado a mano identifican su historial: no pueden cambiar)."""
+    consulta = consulta if tal_cual else limpia_consulta(consulta)
     # {q-} va en la ruta: sin tildes (una dirección con «í» sin codificar ni siquiera se puede pedir)
     sin_tildes = "".join(ch for ch in unicodedata.normalize("NFKD", consulta) if not unicodedata.combining(ch))
-    return plantilla.replace("{q-}", "-".join(quote(w) for w in sin_tildes.split())).replace("{q}", quote_plus(consulta))
+    return plantilla.replace("{q-}", "-".join(quote(w) for w in sin_tildes.split())).replace(
+        "{q}", quote_plus(sin_tildes if not tal_cual and any(h in plantilla for h in SIN_TILDES) else consulta))
 
 
-def enlace_busqueda(plantilla, consulta):
+def enlace_busqueda(plantilla, consulta, tal_cual=False):
     """La misma búsqueda, para abrirla tú: la lista de productos de Shopify (extract.SHOPIFY) son datos, no una página."""
-    return url_busqueda(plantilla.replace("/search/suggest.json", "/search"), consulta)
+    return url_busqueda(plantilla.replace("/search/suggest.json", "/search"), consulta, tal_cual)
 
 
 def carga():
